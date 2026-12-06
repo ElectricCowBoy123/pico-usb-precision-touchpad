@@ -88,10 +88,10 @@ CircuitPython can't answer HID GET_FEATURE requests from Python, which is why th
 
 `enclosure/make_enclosure.py` generates a slim 3D-printable case with [manifold3d](https://github.com/elalish/manifold) (`pip install manifold3d numpy`):
 
-- `enclosure-base.stl`: a wedge-shaped tray, 132 x 116.5 mm, 7.5 mm tall at the front and 14.6 mm at the back (with the bezel). Prints flat with no supports.
-- `enclosure-bezel.stl`: the top frame, with 45° chamfers on its outer and window edges. It clamps the pad's edges and is held by six M2 x 5 mm screws from underneath. Its pegs are short (3 mm max), 6 mm thick and flared at the root so they don't snap along the print layers. Print it face-down.
+- `enclosure-base.stl`: a wedge-shaped tray, 134 x 117.5 mm, 7.5 mm tall at the front and 14.6 mm at the back (with the bezel). Prints flat with no supports.
+- `enclosure-bezel.stl`: the top frame, with 45° chamfers on its outer and window edges. It clamps the pad's edges and is held by six M3 x 4 mm pan- or button-head screws from underneath. Its pegs are short (3 mm max), 6.8 mm thick and flared at the root so they don't snap along the print layers. Print it face-down.
 
-The bezel pegs and the Pico standoffs take M2 heat-set inserts (3.2 mm hole, 3 mm long, e.g. Ruthex M2). Use `--insert-hole`/`--insert-len` for other inserts, or `--no-inserts` for plain self-tapping holes.
+The bezel pegs take M3 x 3 x OD4.2 heat-set inserts (3.8 mm hole, 3.5 mm deep); use `--insert-hole`/`--insert-len` for other inserts. The Pico's holes are M2, so its standoffs take M2 self-tapping screws.
 
 The pad sits on a grid of support ribs, so it can't flex. The rear 40 % of the ribs touch the pad. The front ribs sit 0.4 mm lower, which leaves room for the click but stops the pad bending further. The click switch (SW1) is a membrane switch, so it rests on a solid printed pillar with a flat top parallel to the pad (no metal touching it). `--click-gap` raises or lowers it; a layer of tape on the pillar top also works. There are cut-outs under the controller chip and the FFC connector, plus a channel for the ribbon cable into the rear bay. The Pico mounts there on M2 standoffs, and its USB-C connector lines up with a plug-shaped slot in the right wall. Trim the Pico's header pins to 2 mm or less (or remove them) and solder the wires straight to the breakout board.
 

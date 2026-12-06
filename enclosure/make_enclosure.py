@@ -24,7 +24,7 @@ Design
     port is a plug-shaped slot in the right wall, centred on the Pico's connector;
     the wall is thinned to 1 mm there so the plug seats fully. The Pico's header pins must be trimmed to <= 2 mm or removed.
   * The bezel clamps the pad edges (lip overlap --lip mm) and is held by six
-    six M2 x 5 mm screws from underneath (heads sit flush in counterbores; small
+    six M3 x 4 mm screws from underneath into M3 heat-set inserts (heads sit flush in counterbores; small
     stick-on rubber feet go over them).
 
 Default pad size comes from the pad's own HID descriptor (physical extents
@@ -48,14 +48,13 @@ ap.add_argument("--conn-y", type=float, default=34.22) # ribbon connector from t
 ap.add_argument("--sw-h", type=float, default=0.42)    # how far SW1 sticks out below the pad (2.08 - 1.66)
 ap.add_argument("--click-gap", type=float, default=0.0) # gap between SW1 and its pillar at rest (+ = looser)
 ap.add_argument("--usb-overhang", type=float, default=1.5)  # how far the Pico's USB-C sticks out past its board edge
-ap.add_argument("--no-inserts", action="store_true")    # plain self-tapping holes instead of heat-set inserts
-ap.add_argument("--insert-hole", type=float, default=3.2)  # M2 heat-set insert: hole diameter (Ruthex M2: 3.2)
-ap.add_argument("--insert-len", type=float, default=3.0)   # M2 heat-set insert length
+ap.add_argument("--insert-hole", type=float, default=3.8)  # bezel M3 heat-set insert hole (M3 x 3 x OD4.2: D1 3.71)
+ap.add_argument("--insert-len", type=float, default=3.0)   # bezel insert length
 ap.add_argument("--lip", type=float, default=1.8)       # how far the bezel overlaps the pad edge
 a = ap.parse_args()
 
 CL = 0.5            # clearance per side around the pad
-RIM = 8.0           # side/front border (bezel bosses live in here)
+RIM = 9.0           # side/front border (bezel bosses live in here)
 RWALL = 2.2         # right wall beside the bay (thinned to PORT_WALL at the USB-C port)
 PORT_WALL = 1.2
 DIV = 2.0           # divider between pad pocket and bay
@@ -183,10 +182,7 @@ for hx in (pico_x0 + 2.0, pico_x1 - 2.0):
     for hy in (pico_yc - 5.7, pico_yc + 5.7):
         base += cyl(hx, hy, 0, FLOOR + SO_H, 5.5)
         base += Manifold.cylinder(1.2, 4.0, 2.75, 40).translate((hx, hy, FLOOR - 0.01))   # root fillet
-        if a.no_inserts:
-            base -= cyl(hx, hy, FLOOR - 0.6, FLOOR + SO_H + 1, 1.7)
-        else:   # M2 heat-set insert pressed in from the top
-            base -= cyl(hx, hy, FLOOR + SO_H - a.insert_len - 0.5, FLOOR + SO_H + 1, a.insert_hole)
+        base -= cyl(hx, hy, FLOOR - 0.6, FLOOR + SO_H + 1, 1.7)   # M2 self-tapping screw (Pico holes are M2)
 # USB-C receptacle: 8.94 x 3.26 mm, centred on the board, mid-height 1.6 mm above the board top
 usb_z = FLOOR + SO_H + 1.0 + 3.18 / 2          # USB-C receptacle 9.10 x 3.18 mm on top of the board
 # thin the wall to PORT_WALL just around the port so the plug seats fully
@@ -205,11 +201,11 @@ port = Manifold.batch_hull([Manifold.extrude(stadium(9.4, 3.8), 0.01).translate(
 # extruded along +z: turn so +z points out of the right wall (+x), long side along y
 base -= port.rotate((0, 0, 90)).rotate((0, 90, 0)).translate((port_inner, pico_yc, usb_z))
 
-# bezel screws (M2 x 5): along both side walls + front centre (P frame coords).
-# The bezel's pegs are kept short (<= 3 mm), fat (6 mm) and flared at the root so they
+# bezel screws (M3 x 4 into M3 x 3 x OD4.2 heat-set inserts): along both side walls + front centre (P frame coords).
+# The bezel's pegs are kept short (<= 3 mm), fat (6.8 mm) and flared at the root so they
 # can't snap off along the print layers; the screw reaches up through the base instead.
-BOSS_D, SOCK_D, FLARE = 6.0, 6.4, 0.6
-MAX_BOSS, GAP, MAT, HEAD = 3.0, 0.4, 1.2, 1.8
+BOSS_D, SOCK_D, FLARE = 6.8, 7.2, 0.5
+MAX_BOSS, GAP, MAT, HEAD = 3.0, 0.4, 1.2, 2.2   # M3 x 4 pan/button-head screws
 screws = [(RIM / 2, pad_y0 + 10), (W - RIM / 2, pad_y0 + 10),
           (RIM / 2, pad_y1 - 4), (W - RIM / 2, pad_y1 - 4),
           (CX, RIM / 2), (RIM / 2, (bay_y0 + bay_y1) / 2)]
@@ -221,16 +217,14 @@ for sx, sy in screws:
     # socket with a matching flare at its mouth
     base -= T(cyl(sx, sy, zp_sock, 1, SOCK_D))
     base -= T(Manifold.cylinder(FLARE + 0.01, SOCK_D / 2, SOCK_D / 2 + FLARE, 40).translate((sx, sy, -FLARE)))
-    base -= T(cyl(sx, sy, -BIG, zp_sock + 0.1, 2.3))
+    base -= T(cyl(sx, sy, -BIG, zp_sock + 0.1, 3.4))
     wy = sy * math.cos(TH) - zp_sock * math.sin(TH)
     cb_top = world_z(sy, zp_sock) - MAT
-    base -= cyl(sx, wy, -1, cb_top, 4.3)                   # head counterbore (screw length stays 5 mm)
+    base -= cyl(sx, wy, -1, cb_top, 6.4)                   # head counterbore (screw length stays 4 mm)
     peg = cyl(sx, sy, -blen, 0.01, BOSS_D)
     peg += Manifold.cylinder(FLARE, BOSS_D / 2, BOSS_D / 2 + FLARE, 40).translate((sx, sy, -FLARE + 0.01))
-    if a.no_inserts:
-        peg -= cyl(sx, sy, -blen - 1, TB - 0.6, 1.6)
-    else:   # M2 heat-set insert pressed in from the peg's end; never deeper than TB - 0.6
-        peg -= cyl(sx, sy, -blen - 1, min(-blen + a.insert_len + 0.5, TB - 0.6), a.insert_hole)
+    # M3 heat-set insert pressed in from the peg's end; stops 0.6 mm under the bezel's top face
+    peg -= cyl(sx, sy, -blen - 1, min(-blen + a.insert_len + 0.5, TB - 0.6), a.insert_hole)
     bosses += peg
 
 # ---------------------------------------------------------------- bezel -----
