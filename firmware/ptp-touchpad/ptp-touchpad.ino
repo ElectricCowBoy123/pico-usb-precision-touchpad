@@ -117,12 +117,13 @@ static int padRead(uint8_t* buf, int max) {
   return n;
 }
 
-static void padInit(bool reset) {
+// Returns true if the pad acknowledged every command (false = not powered up / not answering yet).
+static bool padInit(bool reset) {
   const uint8_t powerOn[] = {0x22, 0x00, 0x00, 0x08};
   const uint8_t doReset[] = {0x22, 0x00, 0x00, 0x01};
   const uint8_t modeTouch[] = {0x22, 0x00, 0x34, 0x03, 0x23, 0x00, 0x04, 0x00, RID_MODE, 0x03};
   const uint8_t selectAll[] = {0x22, 0x00, 0x36, 0x03, 0x23, 0x00, 0x04, 0x00, RID_SELECT, 0x03};
-  padWrite(powerOn, sizeof powerOn);
+  if (!padWrite(powerOn, sizeof powerOn)) return false;
   if (reset) {
     padWrite(doReset, sizeof doReset);
     uint8_t tmp[64];
@@ -132,8 +133,9 @@ static void padInit(bool reset) {
     }
   }
   // The pad always runs in touchpad mode; the Pico decides what the host gets.
-  padWrite(modeTouch, sizeof modeTouch);
-  padWrite(selectAll, sizeof selectAll);
+  bool ok = padWrite(modeTouch, sizeof modeTouch);
+  ok = padWrite(selectAll, sizeof selectAll) && ok;
+  return ok;
 }
 
 // ================================================================ USB feature reports
@@ -325,7 +327,8 @@ void setup() {
   gpio_set_dir(PIN_INT, GPIO_IN);
   gpio_pull_up(PIN_INT);
   i2cInit();
-  padInit(true);
+  // The pad is set up from loop(): it may still be powering up when the Pico starts,
+  // so keep retrying until it answers instead of trying once.
 }
 
 void loop() {
@@ -342,18 +345,30 @@ void loop() {
     Serial.printf("host input mode %u (%s)\n", lastMode, lastMode == 3 ? "touchpad" : "mouse");
   }
 
+  // Bring the pad up as soon as it answers (retry every 20 ms). Until its first touch report,
+  // re-send the mode commands every second in case it was still booting and dropped them.
+  static bool padReady = false;
+  static uint32_t padTries = 0, padReadyAt = 0, firstTouchAt = 0, lastTry = 0;
+  if (!padReady && millis() - lastTry >= 20) {
+    lastTry = millis();
+    padTries++;
+    if (padInit(true)) { padReady = true; padReadyAt = millis(); idleSince = millis(); }
+  }
+
   static uint32_t lastStatus = 0, reads = 0, touches = 0, sent = 0;
   if (millis() - lastStatus > 5000) {
     lastStatus = millis();
     // Status for the USB serial console (harmless if nobody is listening)
-    Serial.printf("status: host mode %u (%s), reads %lu, touch reports %lu, passed through %lu\n",
-                  hostInputMode, hostInputMode == 3 ? "native touchpad" : "mouse fallback", reads, touches, sent);
+    Serial.printf("status: host mode %u (%s), reads %lu, touch reports %lu, passed through %lu; "
+                  "pad ready at %lu ms (%lu tries), first touch at %lu ms\n",
+                  hostInputMode, hostInputMode == 3 ? "native touchpad" : "mouse fallback", reads, touches, sent,
+                  padReadyAt, padTries, firstTouchAt);
   }
 
   if (!gpio_get(PIN_INT)) {
     int n = padRead(p, sizeof p);
     reads++;
-    if (n >= 30 && p[0] == RID_TOUCH) touches++;
+    if (n >= 30 && p[0] == RID_TOUCH && !touches++) firstTouchAt = millis();
     if (hostInputMode == 3 && n >= 30 && p[0] == RID_TOUCH) sent++;
     if (n >= 30 && p[0] == RID_TOUCH) {
       if (hostInputMode == 3) {
@@ -368,7 +383,7 @@ void loop() {
       digitalWrite(LED_BUILTIN, (p[28] > 0) || (p[29] & 1));
     }
     idleSince = millis();
-  } else if (millis() - idleSince > 20000) {
+  } else if (padReady && millis() - idleSince > (touches ? 20000u : 1000u)) {
     padInit(false);  // keep the pad awake and in touchpad mode
     idleSince = millis();
   }
