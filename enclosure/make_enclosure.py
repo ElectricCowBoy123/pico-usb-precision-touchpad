@@ -14,8 +14,10 @@ Design
     The rear 40 % of the ribs touch the pad; the front 60 % sit --travel mm lower,
     which leaves room for the click (the pad pivots at its clamped rear edge,
     like in a laptop) but stops it bending any further.
-  * The click switch (SW1, front-centre underneath) lands on an M3 screw driven
-    up through the floor: turn it from below to set how the click feels.
+  * The click switch (SW1, a membrane switch, front-centre underneath) rests on a
+    solid printed pillar with a flat top parallel to the pad, like the flat
+    bracket under a laptop touchpad. No metal touches the switch. Raise or lower
+    it with --click-gap (or a layer of tape on the pillar top).
   * Cut-outs under the pad for the controller chip, the FFC connector, and an FFC
     channel through the divider into the rear bay.
   * Rear bay holds the Pico (M2 standoffs) and the FPC breakout board. The USB-C
@@ -43,6 +45,8 @@ ap.add_argument("--sw-x", type=float, default=57.6)    # SW1 centre from the pad
 ap.add_argument("--sw-y", type=float, default=5.34)    # SW1 centre from the pad's front edge
 ap.add_argument("--conn-x", type=float, default=52.0)  # ribbon connector from the pad's left edge
 ap.add_argument("--conn-y", type=float, default=34.22) # ribbon connector from the pad's back edge
+ap.add_argument("--sw-h", type=float, default=0.42)    # how far SW1 sticks out below the pad (2.08 - 1.66)
+ap.add_argument("--click-gap", type=float, default=0.0) # gap between SW1 and its pillar at rest (+ = looser)
 ap.add_argument("--usb-overhang", type=float, default=1.5)  # how far the Pico's USB-C sticks out past its board edge
 ap.add_argument("--no-inserts", action="store_true")    # plain self-tapping holes instead of heat-set inserts
 ap.add_argument("--insert-hole", type=float, default=3.2)  # M2 heat-set insert: hole diameter (Ruthex M2: 3.2)
@@ -158,11 +162,10 @@ rear_zone = box(-BIG, hinge_y, -BIG, BIG, BIG, -a.pad_t)
 front_zone = box(-BIG, -BIG, -BIG, BIG, hinge_y, -a.pad_t - a.travel)
 base += T(grid ^ (rear_zone + front_zone)) ^ box(-BIG, -BIG, 0, BIG, BIG, BIG)
 
-# click-adjust pillar under SW1 with a vertical M3 hole (screw driven up from below)
-sw_wx, sw_wy = sw_x, sw_y * math.cos(TH) - (-a.pad_t) * math.sin(TH)
-pillar_top = world_z(sw_y, -a.pad_t) - 1.5
-base += cyl(sw_wx, sw_wy, 0, pillar_top, 8.0)
-base -= cyl(sw_wx, sw_wy, -1, pillar_top + 1, 2.8)
+# click pillar under SW1: solid, 7 mm round, flat top parallel to the pad at the switch's
+# height, so the membrane switch presses on smooth plastic (no screw, no hole)
+pillar = T(cyl(sw_x, sw_y, -BIG, -a.pad_t - a.sw_h - a.click_gap, 7.0, 64)) ^ box(-BIG, -BIG, 0, BIG, BIG, BIG)
+base += pillar
 
 # FFC slot through the divider (below the pad plane)
 base -= T(box(px(a.conn_x - 7), pad_y1 - 1, -BIG, px(a.conn_x + 7), bay_y0 + 1, -a.pad_t - 0.6)) ^ above_floor
