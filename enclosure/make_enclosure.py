@@ -20,7 +20,7 @@ Design
     it with --click-gap (or a layer of tape on the pillar top).
   * Cut-outs under the pad for the controller chip, the FFC connector, and an FFC
     channel through the divider into the rear bay.
-  * Rear bay holds the Pico (M2 standoffs) and the FPC breakout board. The USB-C
+  * Rear bay holds a USB-C Pico clone (2 M2 screws at the far end, 2 locating pins at the USB end) and the FPC breakout board. The USB-C
     port is a plug-shaped slot in the right wall, centred on the Pico's connector;
     the wall is thinned to 1 mm there so the plug seats fully. The Pico's header pins must be trimmed to <= 2 mm or removed.
   * The bezel clamps the pad edges (lip overlap --lip mm) and is held by six
@@ -186,7 +186,14 @@ for hx in (pico_x0 + 2.0, pico_x1 - 2.0):
     for hy in (pico_yc - 5.7, pico_yc + 5.7):
         base += cyl(hx, hy, 0, FLOOR + SO_H, 5.5)
         base += Manifold.cylinder(1.2, 4.0, 2.75, 40).translate((hx, hy, FLOOR - 0.01))   # root fillet
-        base -= cyl(hx, hy, FLOOR - 0.2, FLOOR + SO_H + 1, 1.7)   # M2 self-tapping screw (Pico holes are M2)
+        if hx < pico_x1 - 10:
+            base -= cyl(hx, hy, FLOOR - 0.2, FLOOR + SO_H + 1, 1.7)   # far end: M2 self-tapping screw
+        else:
+            # USB end: a screw head here would hit the wide USB-C receptacle, so a locating pin
+            # goes up through the hole instead (stops the board sliding when a cable is plugged in)
+            top = FLOOR + SO_H
+            base += cyl(hx, hy, top - 0.01, top + 1.4, 1.8)
+            base += Manifold.cylinder(0.4, 0.9, 0.5, 32).translate((hx, hy, top + 1.39))   # lead-in tip
 # USB-C receptacle: 8.94 x 3.26 mm, centred on the board, mid-height 1.6 mm above the board top
 usb_z = FLOOR + SO_H + 1.0 + 3.18 / 2          # USB-C receptacle 9.10 x 3.18 mm on top of the board
 # thin the wall to PORT_WALL just around the port so the plug seats fully

@@ -154,9 +154,10 @@ Bezel thickness {TB:.1f} mm; overall {W:.1f} x {D:.1f} mm."""
     for hx in (hx0, hx1):
         for hy in (yc - 5.7, yc + 5.7):
             ax.add_patch(Circle((hx, hy), 2.75, fill=False, lw=.8)); ax.add_patch(Circle((hx, hy), .85, color="#393"))
-            rows.append([f"P{k}", f"{hx:.2f}", f"{hy:.2f}", "1.7 x 3.1 deep (M2 self-tap), plain"])
+            rows.append([f"P{k}", f"{hx:.2f}", f"{hy:.2f}", "1.7 x 3.1 deep (M2 self-tap), plain" if hx == hx0
+                         else "1.8 locating pin (modelled), no hole"])
             k += 1
-    ax.text((hx0 + hx1) / 2, yc + 9, "Pico standoffs P1-P4", ha="center", fontsize=7, color="#393")
+    ax.text((hx0 + hx1) / 2, yc + 9, "Pico standoffs P1-P4 (P1-P2 screws, P3-P4 pins)", ha="center", fontsize=7, color="#393")
     ax.text(W - 2, yc, "USB-C\nslot", ha="right", va="center", fontsize=7)
     ax.plot(0, 0, "k+", ms=12); ax.text(1, -4.5, "DATUM (0,0): front-left corner", fontsize=7)
     dim_h(ax, 0, W, Dw + 4, f"{W:.1f}"); dim_v(ax, 0, Dw, -5, f"{Dw:.1f}")
@@ -171,8 +172,8 @@ Bezel thickness {TB:.1f} mm; overall {W:.1f} x {D:.1f} mm."""
   All holes are modelled in the STL; print as-is.
 - C1-C6: clearance for M3 screws into the bezel
   inserts. Counterbore on the BOTTOM face.
-- P1-P4: plain pilot holes; customer fits M2
-  self-tapping screws.
+- P1-P2: plain pilot holes for M2 self-tap
+  screws. P3-P4: printed locating pins.
 - Material as bezel. Tolerance +/-0.2 mm.""", fontsize=8, va="top", family="monospace")
     pdf.savefig(fig); plt.close(fig)
 
@@ -207,7 +208,7 @@ Bezel thickness {TB:.1f} mm; overall {W:.1f} x {D:.1f} mm."""
            ["2", "enclosure-bezel.stl (printed)", "1", "printer"],
            ["3", "Heat-set insert M3 x 5.8", "6", "printer installs"],
            ["4", "Screw M3 x 6 ultra-thin flat head", "6", "customer"],
-           ["5", "Pico + touchpad + M2 x 4 self-tap (x4)", "-", "customer"]]
+           ["5", "USB-C Pico clone + pad + M2x4 self-tap (x2)", "-", "customer"]]
     tb = tx.table(cellText=bom, loc="upper center", cellLoc="left", colWidths=[.06, .55, .1, .29])
     tb.auto_set_font_size(False); tb.set_fontsize(7.5); tb.scale(1, 1.4)
     tx.text(0, 0.68, """ASSEMBLY REQUIRED FROM THE PRINTER
@@ -216,8 +217,8 @@ Bezel thickness {TB:.1f} mm; overall {W:.1f} x {D:.1f} mm."""
 - Nothing else. Ship parts 1 and 2 unassembled.
 
 CUSTOMER ASSEMBLY (for reference)
-1. Fix the Pico (5) on standoffs P1-P4 with M2
-   self-tapping screws; USB-C to the side slot.
+1. Drop the Pico (5) onto pins P3-P4 (USB-C into
+   the side slot); screw P1-P2 with M2 self-taps.
 2. Lay the touchpad face up in the pocket, ribbon
    through the slot to the breakout board.
 3. Place the bezel (2) on top: pegs into the
