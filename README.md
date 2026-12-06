@@ -1,0 +1,102 @@
+# Pico USB Precision Touchpad
+
+Turn a salvaged laptop touchpad into a plug-and-play **USB touchpad** with a Raspberry Pi Pico.
+
+Built for a **Synaptics TM-P3623** (I²C-HID, VID:PID `06CB:CE27`, as found in 2020s Acer laptops), but any I²C-HID precision touchpad should work with small changes.
+
+The Pico presents itself as a real **Windows Precision Touchpad**, so the computer handles it like a laptop's built-in pad:
+
+| Plugged into | What you get |
+|---|---|
+| **Linux** (KDE, GNOME), **Android**, ChromeOS | Native touchpad: all the OS's gestures (multi-finger swipes, pinch, smooth scrolling) and its touchpad settings. Tested on KDE Plasma 6.8 (Wayland). |
+| **Windows 10/11** | Native Precision Touchpad (uses Microsoft's default certification blob, which Windows 10/11 accept). *Not yet tested.* |
+| **macOS, iPadOS, BIOS, anything else** | Automatic fallback to a USB mouse with gestures done on the Pico: pointer with acceleration, physical click (bottom-right corner or two fingers = right click), tap-to-click (1/2/3 fingers = left/right/middle), two-finger scrolling in both directions, pinch → Cmd +/−. |
+
+There's nothing to configure. The host decides: Windows and Linux switch the device into touchpad mode (HID feature report "Input Mode" = 3), and the Pico then passes the pad's finger reports straight through. A host that never does this gets the mouse.
+
+## Hardware
+
+- Raspberry Pi Pico (RP2040)
+- Synaptics TM-P3623 touchpad with its 8-pin 0.5 mm FFC ribbon
+- An 8-pin 0.5 mm FPC breakout board ("FPC-8P 0.5MM") and jumper wires
+
+**No resistors needed.** The pad has no I²C pull-ups of its own, so the firmware uses the Pico's internal pull-ups.
+
+### Wiring
+
+Breakout pin numbers match the touchpad connector (pin 1 → pin 1).
+
+| Breakout pin | Signal | Pico pin |
+|---|---|---|
+| 5 | GND | GND (physical pin 3) |
+| 8 | VCC 3.3 V | **3V3 OUT** (physical pin 36). Not VBUS/VSYS, which are 5 V |
+| 7 | I²C SDA | GP7 (physical pin 10) |
+| 6 | I²C SCL | GP6 (physical pin 9) |
+| 4 | INT (data ready, active low) | GP5 (physical pin 7) |
+| 1, 2, 3 | not used | — |
+
+> ⚠️ On a breadboard, make sure the breakout's 2×4 header doesn't put two pins in the same 5-hole strip.
+
+## Firmware (Arduino, recommended)
+
+`firmware/ptp-touchpad/` is a C++ sketch for the [arduino-pico](https://github.com/earlephilhower/arduino-pico) core with the Adafruit TinyUSB stack.
+
+### Quick install
+
+1. Hold **BOOTSEL** while plugging in the Pico. A drive called `RPI-RP2` appears.
+2. Copy `ptp-touchpad.uf2` from the [latest release](../../releases/latest) onto it.
+
+### Build it yourself
+
+```bash
+arduino-cli config add board_manager.additional_urls https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json
+arduino-cli core update-index
+arduino-cli core install rp2040:rp2040
+arduino-cli compile --fqbn rp2040:rp2040:rpipico:usbstack=tinyusb firmware/ptp-touchpad
+```
+
+**One core patch is required.** Windows reads a 257-byte certification feature report, but the core's TinyUSB config limits HID control transfers to 64 bytes. In
+`~/.arduino15/packages/rp2040/hardware/rp2040/<version>/libraries/Adafruit_TinyUSB_Arduino/src/arduino/ports/rp2040/tusb_config_rp2040.h`
+change
+
+```c
+#define CFG_TUD_HID_EP_BUFSIZE 64
+```
+
+to `320`. The sketch refuses to compile (`#error`) until this is done.
+
+The USB serial port prints a status line every 5 seconds, for example: `status: host mode 3 (native touchpad), reads …`.
+
+### How it works
+
+- **I²C:** software I²C at about 100 kHz on GP6/GP7, open-drain with internal pull-ups. The RP2040's hardware I²C can't use SDA=GP7/SCL=GP6 in that order. Clock stretching is supported.
+- **Pad setup:** power on, reset, then switch the pad itself to multi-finger mode (`SET_REPORT` feature 4 = 3) and enable surface + button reporting (feature 6 = 3). The pad always runs in touchpad mode; the Pico decides what the host sees.
+- **USB report descriptor:** our own mouse (report 2) and keyboard (report 9), followed by the pad's **own** touchpad and configuration collections, copied unchanged from its I²C-HID descriptor. Finger reports (report 3: 5 contacts, scan time, contact count, button) therefore pass through byte-for-byte. `tools/gen_descriptors.py` rebuilds `descriptors.h` from `docs/`.
+- **Feature reports** answered by the Pico: contact count max / pad type (8), certification blob (7), input mode (4), selective reporting (6), latency mode (0x0D).
+
+## CircuitPython version (simpler, Linux/macOS mouse only)
+
+`circuitpython/` holds the earlier CircuitPython 10 implementation:
+- `code.py` + `boot.py`: precision-touchpad mode decoded on the Pico into mouse movement, clicks, taps, two-finger scroll and pinch zoom (Ctrl+wheel). It also has keyboard-shortcut 3-finger swipes with per-OS shortcut profiles.
+- `pio_i2c.py`: a fast I²C master on the RP2040 PIO using internal pull-ups (needs `adafruit_pioasm.py`, included, MIT, © Adafruit).
+- `code-mousemode.py`: the simplest version, which uses the pad's built-in mouse mode.
+- `pinfinder.py`: the script that identified this pad's pinout. It tries I²C and PS/2 on every pin pair. Useful for other unknown touchpads.
+
+CircuitPython can't answer HID GET_FEATURE requests from Python, which is why the native precision-touchpad firmware is in C++.
+
+## Enclosure
+
+`enclosure/make_enclosure.py` generates a 3D-printable case (pad pocket at the front, Pico bay at the back) with [manifold3d](https://github.com/elalish/manifold). **Measure your pad first.** The default sizes are estimates:
+
+```bash
+python3 enclosure/make_enclosure.py --pad-w 105 --pad-d 73 --pad-t 3.0
+```
+
+## Reference data
+
+- `docs/report-descriptor.bin`: the TM-P3623's 665-byte I²C-HID report descriptor (HID descriptor at register 0x0020; report descriptor at 0x0021, input 0x0024, command 0x0022, data 0x0023).
+- `docs/ptphqa-default-blob.bin`: Microsoft's default certification blob, from [Windows Precision Touchpad Required HID Top-Level Collections](https://learn.microsoft.com/windows-hardware/design/component-guidelines/touchpad-windows-precision-touchpad-collection).
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). `circuitpython/adafruit_pioasm.py` is © Adafruit Industries, MIT.

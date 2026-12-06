@@ -1,0 +1,11 @@
+# build output (release UF2 is attached to GitHub releases)
+firmware/**/build/
+*.uf2
+__pycache__/
+.venv/
+
+# local-only: personal backups and scratch files
+circuitpy-backup/
+code.py.backup-ps2-reader
+probe-output.txt
+feature7.bin
