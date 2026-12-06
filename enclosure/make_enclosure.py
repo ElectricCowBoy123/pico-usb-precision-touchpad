@@ -34,12 +34,12 @@ import numpy as np
 from manifold3d import Manifold, CrossSection, JoinType
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--pad-w", type=float, default=113.5)   # pad PCB width
-ap.add_argument("--pad-d", type=float, default=78.5)    # pad PCB depth (front-to-back)
-ap.add_argument("--pad-t", type=float, default=1.8)     # pad thickness at its edges (top surface to PCB underside)
+ap.add_argument("--pad-w", type=float, default=115.0)   # pad PCB width (measured)
+ap.add_argument("--pad-d", type=float, default=80.22)   # pad PCB depth front-to-back (measured)
+ap.add_argument("--pad-t", type=float, default=1.28)    # pad thickness, top surface to PCB underside (measured)
 ap.add_argument("--angle", type=float, default=3.5)     # wedge tilt, degrees
 ap.add_argument("--travel", type=float, default=0.4)    # click travel allowed above the front ribs
-ap.add_argument("--usb-overhang", type=float, default=2.0)  # how far the Pico's USB-C sticks out past its board edge
+ap.add_argument("--usb-overhang", type=float, default=1.5)  # how far the Pico's USB-C sticks out past its board edge
 ap.add_argument("--lip", type=float, default=1.8)       # how far the bezel overlaps the pad edge
 a = ap.parse_args()
 
@@ -51,7 +51,7 @@ DIV = 2.0           # divider between pad pocket and bay
 BAY_D = 23.0        # bay inner depth (Pico is 21 wide)
 REAR = 2.5          # rear wall
 FLOOR = 1.6
-UNDER = 2.8         # clearance under the pad PCB at the front edge (components, FFC)
+UNDER = 2.0         # space under the pad PCB at the front (tallest underside part is 1.0 mm, SW1 0.8 mm)
 TB = 2.2            # bezel thickness
 CH_TOP = 1.4        # 45-degree chamfer on the bezel's top edges (outside and window)
 CH_BOT = 0.4        # small chamfer on the bottom edges (shadow line where bezel meets base)
@@ -141,7 +141,7 @@ def fy_top(f):  # fraction measured from the pad's rear (connector) edge -> y
 # keep-outs: controller chip + FFC connector zone, FFC channel to the rear, click switch
 keep = box(fx(0.25), fy_top(0.58), -BIG, fx(0.75), fy_top(0.20), 1)
 keep += box(fx(0.38), fy_top(0.58), -BIG, fx(0.62), pad_y1 + 1, 1)
-sw_x, sw_y = fx(0.5), fy_top(0.92)
+sw_x, sw_y = pad_x0 + CL + 57.6, fy_top(0.92)   # SW1 centre measured 57.6 mm from the left edge
 keep += Manifold.cylinder(2 * BIG, 7.0, 7.0, 48).translate((sw_x, sw_y, -BIG))
 grid -= keep
 
@@ -173,9 +173,9 @@ for hx in (pico_x0 + 2.0, pico_x1 - 2.0):
         base += cyl(hx, hy, 0, FLOOR + SO_H, 4.6)
         base -= cyl(hx, hy, FLOOR - 0.6, FLOOR + SO_H + 1, 1.7)
 # USB-C receptacle: 8.94 x 3.26 mm, centred on the board, mid-height 1.6 mm above the board top
-usb_z = FLOOR + SO_H + 1.0 + 1.6
+usb_z = FLOOR + SO_H + 1.0 + 3.18 / 2          # USB-C receptacle 9.10 x 3.18 mm on top of the board
 # thin the wall to PORT_WALL just around the port so the plug seats fully
-base -= box(W - RWALL - 0.5, pico_yc - 7.0, usb_z - 4.0, port_inner, pico_yc + 7.0, usb_z + 4.0)
+base -= box(W - RWALL - 0.5, pico_yc - 7.0, usb_z - 3.0, port_inner, pico_yc + 7.0, usb_z + 3.0)
 
 
 def stadium(w, h):
@@ -230,6 +230,7 @@ bezel_assembled = T(bezel)
 
 
 def save(m, path, flip=False):
+    m = max(m.decompose(), key=lambda p: p.volume())   # drop zero-volume slivers
     if flip:
         m = m.rotate((180, 0, 0))
         bb = m.bounding_box()
