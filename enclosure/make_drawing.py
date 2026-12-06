@@ -124,7 +124,7 @@ with PdfPages(out) as pdf:
   on the top face plane.
 
 PART
-- Material: 9600 resin, white (or PETG/ASA/PA12).
+- Material: Black Resin.
 - Top (show) face should be the clean side.
 - Top face: cosmetic, no marks, no supports.
 - Chamfers 1.4 x 45 deg (outer + window, top),
@@ -137,7 +137,7 @@ Bezel thickness {TB:.1f} mm; overall {W:.1f} x {D:.1f} mm."""
 
     # ------------------------------------------------------------------ sheet 2: base
     fig = plt.figure(figsize=(11.69, 8.27))
-    title_block(fig, "enclosure-base.stl: holes (NO inserts in this part)", 2)
+    title_block(fig, "enclosure-base.stl: holes, Pico clips, USB port (NO inserts)", 2)
     ax = fig.add_axes([0.04, 0.08, 0.58, 0.82])
     Dw = D * math.cos(g["TH"])
     outline(ax, W, Dw, g["CORNER_R"], lw=1)
@@ -149,21 +149,26 @@ Bezel thickness {TB:.1f} mm; overall {W:.1f} x {D:.1f} mm."""
         ax.text(sx + (5 if sx < W / 2 else -5), wy + 3, f"C{i+1}", fontsize=9, color="#36c", weight="bold",
                 ha="left" if sx < W / 2 else "right")
         rows.append([f"C{i+1}", f"{sx:.2f}", f"{wy:.2f}", "3.4 thru, c'bore 6.4 x 1.2 (from bottom)"])
-    hx0, hx1, yc = g["pico_x0"] + 2.0, g["pico_x1"] - 2.0, g["pico_yc"]
-    k = 1
-    for hx in (hx0, hx1):
-        for hy in (yc - 5.7, yc + 5.7):
-            ax.add_patch(Circle((hx, hy), 2.75, fill=False, lw=.8)); ax.add_patch(Circle((hx, hy), .85, color="#393"))
-            rows.append([f"P{k}", f"{hx:.2f}", f"{hy:.2f}", "1.7 x 3.1 deep (M2 self-tap), plain" if hx == hx0
-                         else "1.8 locating pin (modelled), no hole"])
-            k += 1
-    ax.text((hx0 + hx1) / 2, yc + 9, "Pico standoffs P1-P4 (P1-P2 screws, P3-P4 pins)", ha="center", fontsize=7, color="#393")
-    ax.text(W - 2, yc, "USB-C\nslot", ha="right", va="center", fontsize=7)
+    px0, px1, yc, HW = g["pico_x0"], g["pico_x1"], g["pico_yc"], g["PICO_W"] / 2
+    ax.add_patch(Rectangle((px0, yc - HW), px1 - px0, 2 * HW, fill=False, ls="--", lw=.7, color="#393"))
+    ax.text((px0 + px1) / 2, yc, "Pico 51.2 x 21.3\n(clips, no screws)", ha="center", va="center", fontsize=6, color="#393")
+    sxc = px1 - g["SIDE_PIN"]
+    clips = [("K1", px0 - 1.0, yc, "far-end snap clip, 10 w, 0.5 hook"),
+             ("K2", sxc, yc - HW - 1.0, "side snap clip, 4 w, 0.4 hook, pin 15"),
+             ("K3", sxc, yc + HW + 1.0, "side snap clip, 4 w, 0.4 hook, pin 26"),
+             ("L1", px1 + 0.8, yc - 6.7, "fixed lip, 0.8 over board end"),
+             ("L2", px1 + 0.8, yc + 6.7, "fixed lip, 0.8 over board end")]
+    for name, cx, cy, what in clips:
+        ax.add_patch(Circle((cx, cy), 1.2, color="#393"))
+        ax.text(cx, cy + (3.5 if cy >= yc else -5.5), name, fontsize=8, color="#393", weight="bold", ha="center")
+        rows.append([name, f"{cx:.2f}", f"{cy:.2f}", what])
+    rows.append(["U1", f"{W:.2f}", f"{yc:.2f}", "USB-C slot 9.4x3.8, recess 13x7.2x0.7"])
+    ax.text(W - 2, yc, "U1", ha="right", va="center", fontsize=8, weight="bold")
     ax.plot(0, 0, "k+", ms=12); ax.text(1, -4.5, "DATUM (0,0): front-left corner", fontsize=7)
     dim_h(ax, 0, W, Dw + 4, f"{W:.1f}"); dim_v(ax, 0, Dw, -5, f"{Dw:.1f}")
     ax.text(W / 2, -9, "FRONT (low end of the wedge)", ha="center", fontsize=8, weight="bold")
     ax.set_xlim(-14, W + 6); ax.set_ylim(-13, Dw + 10); ax.set_aspect("equal"); ax.axis("off")
-    ax.set_title("View: looking DOWN into the base (plan). Hole positions on the desk plane.", fontsize=8)
+    ax.set_title("View: looking DOWN into the base (plan). Positions on the desk plane.", fontsize=8)
     tx = fig.add_axes([0.64, 0.08, 0.34, 0.82]); tx.axis("off")
     tb = tx.table(cellText=rows, loc="upper center", cellLoc="left", colWidths=[.1, .14, .14, .62])
     tb.auto_set_font_size(False); tb.set_fontsize(7); tb.scale(1, 1.3)
@@ -172,9 +177,12 @@ Bezel thickness {TB:.1f} mm; overall {W:.1f} x {D:.1f} mm."""
   All holes are modelled in the STL; print as-is.
 - C1-C6: clearance for M3 screws into the bezel
   inserts. Counterbore on the BOTTOM face.
-- P1-P2: plain pilot holes for M2 self-tap
-  screws. P3-P4: printed locating pins.
-- Material as bezel. Tolerance +/-0.2 mm.""", fontsize=8, va="top", family="monospace")
+- K1-K3, L1-L2: Pico snap clips and lips, all
+  modelled; print as-is. Keep the clip hooks
+  intact (no support marks on hook undersides).
+- U1: USB-C slot with 0.7 mm outside recess;
+  0.8 mm wall left round the slot.
+- Material: Grey Resin. Tolerance +/-0.2 mm.""", fontsize=8, va="top", family="monospace")
     pdf.savefig(fig); plt.close(fig)
 
     # ------------------------------------------------------------------ sheet 3: assembly
@@ -189,8 +197,8 @@ Bezel thickness {TB:.1f} mm; overall {W:.1f} x {D:.1f} mm."""
         ins += Tm(g["cyl"](sx, sy, -blen - 0.01 + 0, -blen + INS_LEN, 4.2)).translate((0, 0, LIFT - 9))
         zp = -(blen + g["GAP"]); wy = sy * math.cos(g["TH"]) - zp * math.sin(g["TH"])
         scr += g["cyl"](sx, wy, DROP - 1.0, DROP, 6.0) + g["cyl"](sx, wy, DROP, DROP + 4.0, 3.0)
-    pico = g["box"](g["pico_x0"], g["pico_yc"] - 10.5, 0, g["pico_x1"], g["pico_yc"] + 10.5, 1.0).translate((0, 0, g["FLOOR"] + g["SO_H"] + 18))
-    img, proj = render([(base, "#b9c2cc"), (bez, "#6c7a89"), (ins, "#d4a017"), (scr, "#333333"), (pico, "#2e8b57")])
+    pico = g["box"](g["pico_x0"], g["pico_yc"] - g["PICO_W"] / 2, 0, g["pico_x1"], g["pico_yc"] + g["PICO_W"] / 2, 1.0).translate((0, 0, g["FLOOR"] + g["SO_H"] + 18))
+    img, proj = render([(base, "#9aa0a8"), (bez, "#2e2f33"), (ins, "#d4a017"), (scr, "#333333"), (pico, "#2e8b57")])
     ax = fig.add_axes([0.02, 0.06, 0.6, 0.86]); ax.imshow(img); ax.axis("off")
     n0, sx0, sy0, b0, _ = inserts[2]
     labels = [(1, (W / 2, D / 2 + 20, g["world_z"](D / 2) - 2), "base"),
@@ -208,7 +216,7 @@ Bezel thickness {TB:.1f} mm; overall {W:.1f} x {D:.1f} mm."""
            ["2", "enclosure-bezel.stl (printed)", "1", "printer"],
            ["3", "Heat-set insert M3 x 5.8", "6", "printer installs"],
            ["4", "Screw M3 x 6 ultra-thin flat head", "6", "customer"],
-           ["5", "USB-C Pico clone + pad + M2x4 self-tap (x2)", "-", "customer"]]
+           ["5", "USB-C Pico clone 51.2x21.3 + touchpad", "-", "customer"]]
     tb = tx.table(cellText=bom, loc="upper center", cellLoc="left", colWidths=[.06, .55, .1, .29])
     tb.auto_set_font_size(False); tb.set_fontsize(7.5); tb.scale(1, 1.4)
     tx.text(0, 0.68, """ASSEMBLY REQUIRED FROM THE PRINTER
@@ -217,8 +225,9 @@ Bezel thickness {TB:.1f} mm; overall {W:.1f} x {D:.1f} mm."""
 - Nothing else. Ship parts 1 and 2 unassembled.
 
 CUSTOMER ASSEMBLY (for reference)
-1. Drop the Pico (5) onto pins P3-P4 (USB-C into
-   the side slot); screw P1-P2 with M2 self-taps.
+1. Slide the Pico (5) USB end under lips L1-L2
+   (USB-C into slot U1), press the far end down
+   until K1-K3 click. Pull firmly to remove.
 2. Lay the touchpad face up in the pocket, ribbon
    through the slot to the breakout board.
 3. Place the bezel (2) on top: pegs into the

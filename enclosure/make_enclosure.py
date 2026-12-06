@@ -20,7 +20,7 @@ Design
     it with --click-gap (or a layer of tape on the pillar top).
   * Cut-outs under the pad for the controller chip, the FFC connector, and an FFC
     channel through the divider into the rear bay.
-  * Rear bay holds a USB-C Pico clone (2 M2 screws at the far end, 2 locating pins at the USB end) and the FPC breakout board. The USB-C
+  * Rear bay holds a USB-C Pico clone, held by fixed lips at the USB end and a snap clip at the far end and the FPC breakout board. The USB-C
     port is a plug-shaped slot in the right wall, centred on the Pico's connector;
     the wall is thinned to 1 mm there so the plug seats fully. The Pico's header pins must be trimmed to <= 2 mm or removed.
   * The bezel clamps the pad edges (lip overlap --lip mm) and is held by six
@@ -61,7 +61,7 @@ RIM = 10.0          # side/front border (bezel bosses live in here)
 RWALL = 2.2         # right wall beside the bay (thinned to PORT_WALL at the USB-C port)
 PORT_WALL = 1.5   # >= 1.2 mm for resin printing; USB-C plugs still seat fully
 DIV = 2.0           # divider between pad pocket and bay
-BAY_D = 23.0        # bay inner depth (Pico is 21 wide)
+BAY_D = 26.4        # bay inner depth: Pico 21.3 + side clips 1.6 + 0.8 flex slot each side
 REAR = 2.5          # rear wall
 FLOOR = 1.6
 UNDER = 6.0         # space under the pad PCB at the front (ribs fill it; tall enough for 7 mm insert holes)
@@ -173,31 +173,74 @@ base += pillar
 # FFC slot through the divider (below the pad plane)
 base -= T(box(px(a.conn_x - 7), pad_y1 - 1, -BIG, px(a.conn_x + 7), bay_y0 + 1, -a.pad_t - 0.6)) ^ above_floor
 
-# Pico: 51 x 21 mm, M2 holes 47 x 11.4 mm apart (2.0 mm in from the short edges),
-# USB-C end towards the right wall
-PICO_L, PICO_W, SO_H = 51.0, 21.0, 3.0
+# Pico (USB-C clone, 51.2 x 21.3 mm), USB-C end towards the right wall. No screws or pins:
+# it sits on three cross rails, slides its USB end under two fixed lips, and the far end
+# is pressed down past a snap clip. Side lugs and end stops keep it from moving.
+PICO_L, PICO_W, SO_H, PCB_T = 51.2, 21.3, 3.0, 1.0
 bay_wy0 = bay_y0 * math.cos(TH)
 bay_wy1 = bay_y1 * math.cos(TH)
 pico_yc = (bay_wy0 + bay_wy1) / 2
 port_inner = W - PORT_WALL                       # inside face of the wall at the port
-pico_x1 = port_inner - 0.2 - a.usb_overhang      # board end: connector mouth 0.2 mm off the wall
+REC_D, REC_W, REC_H = 0.7, 13.0, 7.2             # outside recess for the cable's overmould (USB-C max 12.35 x 6.5)
+# board end: the receptacle pokes 0.6 mm into the slot, its mouth 0.2 mm behind the recess floor
+pico_x1 = W - REC_D - 0.2 - a.usb_overhang
 pico_x0 = pico_x1 - PICO_L
-for hx in (pico_x0 + 2.0, pico_x1 - 2.0):
-    for hy in (pico_yc - 5.7, pico_yc + 5.7):
-        base += cyl(hx, hy, 0, FLOOR + SO_H, 5.5)
-        base += Manifold.cylinder(1.2, 4.0, 2.75, 40).translate((hx, hy, FLOOR - 0.01))   # root fillet
-        if hx < pico_x1 - 10:
-            base -= cyl(hx, hy, FLOOR - 0.2, FLOOR + SO_H + 1, 1.7)   # far end: M2 self-tapping screw
-        else:
-            # USB end: a screw head here would hit the wide USB-C receptacle, so a locating pin
-            # goes up through the hole instead (stops the board sliding when a cable is plugged in)
-            top = FLOOR + SO_H
-            base += cyl(hx, hy, top - 0.01, top + 1.4, 1.8)
-            base += Manifold.cylinder(0.4, 0.9, 0.5, 32).translate((hx, hy, top + 1.39))   # lead-in tip
+zb = FLOOR + SO_H                                # underside of the Pico
+zt = zb + PCB_T                                  # top of the Pico
+HW = PICO_W / 2
+SCL = 0.3                                        # side clearance
+SIDE_PIN = 37.17      # side clips sit over Pico pins 15 (GP11) and 26 (GP20), unused by this project
+
+
+def hook(u0, du, v0, v1, axis, ov, z0):
+    """Snap hook reaching ov mm over the board. u0 = arm face (board edge + clearance),
+    du = +1/-1 direction over the board along axis ('x' or 'y'); v0..v1 = span along the edge.
+    Underside slopes 30 deg (pulls out with force), top slopes 45 deg (snaps in)."""
+    def slab_at(u, za, zb_):
+        ua, ub = sorted((u, u + 0.01 * du))
+        return box(ua, v0, za, ub, v1, zb_) if axis == "x" else box(v0, ua, za, v1, ub, zb_)
+    reach = 0.1 + ov
+    lift = reach * math.tan(math.radians(30))
+    return Manifold.batch_hull([slab_at(u0, z0, z0 + 0.6 + reach + lift),
+                                slab_at(u0 + du * reach, z0 + lift, z0 + lift + 0.6)])
+
+
+# cross rails under the middle of the board (clear of the castellated edge pads and the USB-C
+# receptacle's legs), running wall to wall; their ends rise into side lugs that fill the gap to the walls
+for rx in (pico_x0 + 3.0, (pico_x0 + pico_x1) / 2 - 4.0, pico_x1 - 10.0):
+    base += box(rx - 1.5, pico_yc - 8.0, 0, rx + 1.5, pico_yc + 8.0, zb)
+    base += box(rx - 1.5, -BIG, 0, rx + 1.5, BIG, zb - 0.6) ^ bay
+    for sgn in (-1, 1):
+        y0, y1 = sorted((pico_yc + sgn * (HW + SCL), pico_yc + sgn * 40))
+        base += box(rx - 1.5, y0, 0, rx + 1.5, y1, zb + 0.6) ^ bay
+# side snap clips: 1.6 mm arms beside the long edges, 0.4 mm hooks; 0.8 mm flex slot behind each
+SCW, SCT, SOV = 4.0, 1.6, 0.4
+sx = pico_x1 - SIDE_PIN
+for sgn in (-1, 1):
+    face = pico_yc + sgn * (HW + 0.1)
+    y0, y1 = sorted((face, face + sgn * SCT))
+    # tapered: 2.2 mm thick at the floor, 1.6 mm at the top (the flex slot narrows towards the root)
+    yr0, yr1 = sorted((face, face + sgn * (SCT + 0.6)))
+    base += Manifold.batch_hull([box(sx - SCW / 2, yr0, 0, sx + SCW / 2, yr1, FLOOR + 0.5),
+                                box(sx - SCW / 2, y0, zt - 0.5, sx + SCW / 2, y1, zt + 1.6)])
+    base += hook(face, -sgn, sx - 1.0, sx + 1.0, "y", SOV, zt)
+# far end: snap clip, 10 mm wide, tapering from 2.6 mm at the floor to 1.4 mm at the top
+CW, HOOK = 10.0, 0.5
+fx = pico_x0 - 0.1
+base += Manifold.batch_hull([box(fx - 2.6, pico_yc - CW / 2, 0, fx, pico_yc + CW / 2, FLOOR + 0.5),
+                            box(fx - 1.4, pico_yc - CW / 2, zt - 0.5, fx, pico_yc + CW / 2, zt + 1.6)])
+base += hook(fx, 1, pico_yc - CW / 2, pico_yc + CW / 2, "x", HOOK, zt)
 # USB-C receptacle: 8.94 x 3.26 mm, centred on the board, mid-height 1.6 mm above the board top
 usb_z = FLOOR + SO_H + 1.0 + 3.18 / 2          # USB-C receptacle 9.10 x 3.18 mm on top of the board
 # thin the wall to PORT_WALL just around the port so the plug seats fully
 base -= box(W - RWALL - 0.5, pico_yc - 7.0, usb_z - 3.0, port_inner, pico_yc + 7.0, usb_z + 3.0)
+# USB end: two fixed lips either side of the receptacle (clear of the corner pads), hooking 0.8 mm
+# over the board end; their bodies are also the end stop
+for sgn in (-1, 1):
+    ya, yb_ = pico_yc + sgn * 5.4, pico_yc + sgn * 8.0
+    y0, y1 = min(ya, yb_), max(ya, yb_)
+    base += box(pico_x1 + 0.1, y0, 0, port_inner + 0.01, y1, zt + 1.4)
+    base += box(pico_x1 - 0.8, y0, zt + 0.15, pico_x1 + 0.2, y1, zt + 1.4)
 
 
 def stadium(w, h):
@@ -205,10 +248,12 @@ def stadium(w, h):
         CrossSection.circle(h / 2, 32).translate((-(w - h) / 2, 0)) + CrossSection.circle(h / 2, 32).translate(((w - h) / 2, 0))
 
 
-# plug-shaped opening (9.4 x 3.8) with a 0.5 mm lead-in chamfer on the outside
-port = Manifold.batch_hull([Manifold.extrude(stadium(9.4, 3.8), 0.01).translate((0, 0, -1)),
-                            Manifold.extrude(stadium(9.4, 3.8), 0.01).translate((0, 0, PORT_WALL - 0.5)),
-                            Manifold.extrude(stadium(10.4, 4.8), 0.01).translate((0, 0, PORT_WALL + 0.01))])
+# plug-shaped opening (9.4 x 3.8) through the wall, plus a 0.7 mm deep recess on the outside
+# (13 x 7.2, 0.3 mm chamfer) so the cable's overmould can sit in it and the plug seats fully
+port = Manifold.extrude(stadium(9.4, 3.8), PORT_WALL + 2).translate((0, 0, -1))
+port += Manifold.batch_hull([Manifold.extrude(stadium(REC_W, REC_H), 0.01).translate((0, 0, PORT_WALL - REC_D)),
+                             Manifold.extrude(stadium(REC_W, REC_H), 0.01).translate((0, 0, PORT_WALL - 0.3)),
+                             Manifold.extrude(stadium(REC_W + 0.6, REC_H + 0.6), 0.01).translate((0, 0, PORT_WALL + 0.01))])
 # extruded along +z: turn so +z points out of the right wall (+x), long side along y
 base -= port.rotate((0, 0, 90)).rotate((0, 90, 0)).translate((port_inner, pico_yc, usb_z))
 
