@@ -21,7 +21,7 @@ Design
   * Rear bay holds the Pico (M2 standoffs) and the FPC breakout board. The USB-C
     port is a plug-shaped slot in the right wall, centred on the Pico's connector;
     the wall is thinned to 1 mm there so the plug seats fully. The Pico's header pins must be trimmed to <= 2 mm or removed.
-  * The bezel clamps the pad edges (lip overlap --lip mm) and is held by four
+  * The bezel clamps the pad edges (lip overlap --lip mm) and is held by six
     six M2 x 5 mm screws from underneath (heads sit flush in counterbores; small
     stick-on rubber feet go over them).
 
@@ -52,7 +52,9 @@ BAY_D = 23.0        # bay inner depth (Pico is 21 wide)
 REAR = 2.5          # rear wall
 FLOOR = 1.6
 UNDER = 2.8         # clearance under the pad PCB at the front edge (components, FFC)
-TB = 1.8            # bezel thickness
+TB = 2.2            # bezel thickness
+CH_TOP = 1.4        # 45-degree chamfer on the bezel's top edges (outside and window)
+CH_BOT = 0.4        # small chamfer on the bottom edges (shadow line where bezel meets base)
 CORNER_R = 7.0
 TH = math.radians(a.angle)
 
@@ -102,7 +104,7 @@ bottom = Manifold.batch_hull([
     slab(rrect(0.8, 0.8, W - 0.8, Dw - 0.8, CORNER_R - 0.8), 0, 0.01),
     slab(rrect(0, 0, W, Dw, CORNER_R), 0.8, 0.81),
 ])
-top = T(slab(rrect(0, 0, W, D, CORNER_R), -0.01, 0))
+top = T(slab(rrect(0, 0, W, D, CORNER_R), -CH_BOT - 0.01, -CH_BOT) + slab(rrect(CH_BOT, CH_BOT, W - CH_BOT, D - CH_BOT, CORNER_R - CH_BOT), -0.01, 0))
 base = Manifold.batch_hull([bottom, top])
 
 above_floor = box(-BIG, -BIG, FLOOR, BIG, BIG, BIG)
@@ -205,14 +207,23 @@ for sx, sy in screws:
     bosses += boss
 
 # ---------------------------------------------------------------- bezel -----
+def ring(i, r=CORNER_R):
+    return rrect(i, i, W - i, D - i, r - i)
+
+
 bezel = Manifold.batch_hull([
-    slab(rrect(0, 0, W, D, CORNER_R), 0, TB - 0.8),
-    slab(rrect(0.8, 0.8, W - 0.8, D - 0.8, CORNER_R - 0.8), TB - 0.01, TB),
+    slab(ring(CH_BOT), 0, 0.01),
+    slab(ring(0), CH_BOT, TB - CH_TOP),
+    slab(ring(CH_TOP), TB - 0.01, TB),
 ])
 L = a.lip
-win_lo = rrect(pad_x0 + CL + L, pad_y0 + CL + L, pad_x1 - CL - L, pad_y1 - CL - L, 4.0)
-win_hi = rrect(pad_x0 + CL + L - 1.2, pad_y0 + CL + L - 1.2, pad_x1 - CL - L + 1.2, pad_y1 - CL - L + 1.2, 5.2)
-window = Manifold.batch_hull([slab(win_lo, -1, 0.6), slab(win_hi, TB, TB + 1)])
+
+
+def win(g):   # pad window grown outward by g
+    return rrect(pad_x0 + CL + L - g, pad_y0 + CL + L - g, pad_x1 - CL - L + g, pad_y1 - CL - L + g, 4.0 + g)
+
+
+window = Manifold.batch_hull([slab(win(CH_BOT), -1, 0), slab(win(0), CH_BOT, TB - CH_TOP), slab(win(CH_TOP), TB, TB + 1)])
 bezel -= window
 bezel += bosses
 bezel_assembled = T(bezel)
