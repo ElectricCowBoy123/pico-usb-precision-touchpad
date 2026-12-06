@@ -18,7 +18,8 @@ here = os.path.dirname(os.path.abspath(__file__))
 g = runpy.run_path(os.path.join(here, "make_enclosure.py"), run_name="lib")
 a, W, D, TB = g["a"], g["W"], g["D"], g["TB"]
 screws = g["screws"]
-INS_LEN, INS_HOLE = a.insert_len, a.insert_hole
+INS_LEN, INS_HOLE, INS_DEPTH = 5.8, a.insert_hole, a.insert_depth   # JLC3DP M3*5.8 insert
+MOUTH, MOUTH_D = a.insert_mouth, a.insert_mouth_depth
 
 
 def outline(ax, w, d, r, **kw):
@@ -78,7 +79,7 @@ def render(parts, el=28, az=-35, size=900):
 inserts = []
 for i, (sx, sy) in enumerate(screws, 1):
     blen = min(g["MAX_BOSS"], g["world_z"](sy) - g["HEAD"] - g["MAT"] - g["GAP"])
-    depth = min(-blen + INS_LEN + 0.5, TB - 0.6) + blen
+    depth = min(-blen + INS_DEPTH, TB - g["SKIN"]) + blen
     inserts.append((f"T{i}", sx, sy, blen, depth))
 
 out = os.path.join(here, "pcbway-drawing.pdf")
@@ -112,19 +113,19 @@ with PdfPages(out) as pdf:
     tb.auto_set_font_size(False); tb.set_fontsize(8); tb.scale(1, 1.4)
     notes = f"""INSERTS (6 places, T1-T6)
 - Type: brass heat-set (hot-melt knurled) insert
-  M3 x {INS_LEN:g} mm long x 4.2 mm OD.
+  M3 x {INS_LEN:g} mm (JLC3DP "M3*5.8*0.56").
 - Pre-printed hole: dia {INS_HOLE:.1f} mm, depth per table,
-  in the end of each peg, axis perpendicular to
-  the bezel plate.
+  with a dia {MOUTH:.1f} x {MOUTH_D:.1f} mm counterbore at the
+  mouth, in the end of each peg, axis
+  perpendicular to the bezel plate.
 - Install from the peg end, flush with the peg end
   (0 to -0.2 mm). Must not bulge the top face.
 - X/Y are hole centres from the datum, measured
   on the top face plane.
 
 PART
-- Material: PETG / ASA / PA12 (customer choice).
-- Print top (show) face down for a clean surface;
-  no supports needed.
+- Material: 9600 resin, white (or PETG/ASA/PA12).
+- Top (show) face should be the clean side.
 - Top face: cosmetic, no marks, no supports.
 - Chamfers 1.4 x 45 deg (outer + window, top),
   0.4 x 45 deg (bottom edges) - as modelled.
@@ -172,7 +173,6 @@ Bezel thickness {TB:.1f} mm; overall {W:.1f} x {D:.1f} mm."""
   inserts. Counterbore on the BOTTOM face.
 - P1-P4: plain pilot holes; customer fits M2
   self-tapping screws.
-- Print flat on the bottom face, no supports.
 - Material as bezel. Tolerance +/-0.2 mm.""", fontsize=8, va="top", family="monospace")
     pdf.savefig(fig); plt.close(fig)
 
@@ -203,14 +203,14 @@ Bezel thickness {TB:.1f} mm; overall {W:.1f} x {D:.1f} mm."""
                     bbox=dict(boxstyle="circle", fc="white", ec="k"), arrowprops=dict(arrowstyle="-", lw=.7))
     tx = fig.add_axes([0.63, 0.06, 0.36, 0.86]); tx.axis("off")
     bom = [["#", "Part", "Qty", "Supplied by"],
-           ["1", "enclosure-base.stl (printed)", "1", "PCBWay"],
-           ["2", "enclosure-bezel.stl (printed)", "1", "PCBWay"],
-           ["3", "Heat-set insert M3 x 3 x OD4.2", "6", "PCBWay installs"],
-           ["4", "Screw M3 x 5 ultra-thin flat head", "6", "customer"],
+           ["1", "enclosure-base.stl (printed)", "1", "printer"],
+           ["2", "enclosure-bezel.stl (printed)", "1", "printer"],
+           ["3", "Heat-set insert M3 x 5.8", "6", "printer installs"],
+           ["4", "Screw M3 x 6 ultra-thin flat head", "6", "customer"],
            ["5", "Pico + touchpad + M2 x 4 self-tap (x4)", "-", "customer"]]
     tb = tx.table(cellText=bom, loc="upper center", cellLoc="left", colWidths=[.06, .55, .1, .29])
     tb.auto_set_font_size(False); tb.set_fontsize(7.5); tb.scale(1, 1.4)
-    tx.text(0, 0.68, """ASSEMBLY REQUIRED FROM PCBWAY
+    tx.text(0, 0.68, """ASSEMBLY REQUIRED FROM THE PRINTER
 - Install the 6 inserts (3) into the bezel (2) at
   T1-T6 per sheet 1, flush with the peg ends.
 - Nothing else. Ship parts 1 and 2 unassembled.
@@ -222,7 +222,7 @@ CUSTOMER ASSEMBLY (for reference)
    through the slot to the breakout board.
 3. Place the bezel (2) on top: pegs into the
    sockets in the base.
-4. Turn over; fit 6 x M3 x 5 screws (4) from the
+4. Turn over; fit 6 x M3 x 6 screws (4) from the
    bottom through C1-C6 into the inserts.
    Snug only - do not over-tighten.""", fontsize=8, va="top", family="monospace")
     pdf.savefig(fig); plt.close(fig)

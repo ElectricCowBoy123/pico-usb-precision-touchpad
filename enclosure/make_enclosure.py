@@ -24,7 +24,7 @@ Design
     port is a plug-shaped slot in the right wall, centred on the Pico's connector;
     the wall is thinned to 1 mm there so the plug seats fully. The Pico's header pins must be trimmed to <= 2 mm or removed.
   * The bezel clamps the pad edges (lip overlap --lip mm) and is held by six
-    six M3 x 5 mm screws from underneath into M3 heat-set inserts (heads sit flush in counterbores; small
+    six M3 x 6 mm screws from underneath into M3 heat-set inserts (heads sit flush in counterbores; small
     stick-on rubber feet go over them).
 
 Default pad size comes from the pad's own HID descriptor (physical extents
@@ -48,8 +48,11 @@ ap.add_argument("--conn-y", type=float, default=34.22) # ribbon connector from t
 ap.add_argument("--sw-h", type=float, default=0.42)    # how far SW1 sticks out below the pad (2.08 - 1.66)
 ap.add_argument("--click-gap", type=float, default=0.0) # gap between SW1 and its pillar at rest (+ = looser)
 ap.add_argument("--usb-overhang", type=float, default=1.5)  # how far the Pico's USB-C sticks out past its board edge
-ap.add_argument("--insert-hole", type=float, default=3.8)  # bezel M3 heat-set insert hole (M3 x 3 x OD4.2: D1 3.71)
-ap.add_argument("--insert-len", type=float, default=3.0)   # bezel insert length
+# bezel heat-set insert holes; defaults = JLC3DP's "M3*5.8*0.56" threaded-insert spec
+ap.add_argument("--insert-hole", type=float, default=3.8)   # hole diameter
+ap.add_argument("--insert-depth", type=float, default=7.0)  # hole depth from the peg end
+ap.add_argument("--insert-mouth", type=float, default=5.6)  # counterbore at the hole mouth (diameter; 0 = none)
+ap.add_argument("--insert-mouth-depth", type=float, default=0.8)
 ap.add_argument("--lip", type=float, default=1.8)       # how far the bezel overlaps the pad edge
 a = ap.parse_args()
 
@@ -61,7 +64,7 @@ DIV = 2.0           # divider between pad pocket and bay
 BAY_D = 23.0        # bay inner depth (Pico is 21 wide)
 REAR = 2.5          # rear wall
 FLOOR = 1.6
-UNDER = 2.0         # space under the pad PCB at the front (tallest underside part 0.62 mm, SW1 0.42 mm)
+UNDER = 6.0         # space under the pad PCB at the front (ribs fill it; tall enough for 7 mm insert holes)
 TB = 2.2            # bezel thickness
 CH_TOP = 1.4        # 45-degree chamfer on the bezel's top edges (outside and window)
 CH_BOT = 0.4        # small chamfer on the bottom edges (shadow line where bezel meets base)
@@ -100,7 +103,7 @@ def slab(cs, z0, z1):
     return Manifold.extrude(cs, z1 - z0).translate((0, 0, z0))
 
 
-def cyl(x, y, z0, z1, d, seg=40):
+def cyl(x, y, z0, z1, d, seg=64):
     return Manifold.cylinder(z1 - z0, d / 2, d / 2, seg).translate((x, y, z0))
 
 
@@ -202,11 +205,12 @@ port = Manifold.batch_hull([Manifold.extrude(stadium(9.4, 3.8), 0.01).translate(
 # extruded along +z: turn so +z points out of the right wall (+x), long side along y
 base -= port.rotate((0, 0, 90)).rotate((0, 90, 0)).translate((port_inner, pico_yc, usb_z))
 
-# bezel screws (M3 x 5 into M3 x 3 x OD4.2 heat-set inserts): along both side walls + front centre (P frame coords).
-# The bezel's pegs are kept short (<= 3 mm), fat (6.8 mm) and flared at the root so they
-# can't snap off along the print layers; the screw reaches up through the base instead.
-BOSS_D, SOCK_D, FLARE = 6.8, 7.2, 0.5
-MAX_BOSS, GAP, MAT, HEAD = 3.0, 0.4, 1.6, 1.2   # M3 x 5 ultra-thin flat-head screws (6 mm head, 1 mm thick)
+# bezel screws (M3 x 6 into M3 heat-set inserts, 7 mm deep holes): along both side walls + front centre (P frame coords).
+# The bezel's pegs are fat (7.2 mm) so they can't snap off along the print layers;
+# the screw reaches up through the base instead.
+BOSS_D, SOCK_D = 7.2, 7.6   # 1.2 mm base walls round the sockets; 0.8 mm ring round the insert mouth
+MAX_BOSS, GAP, MAT, HEAD = 6.0, 0.4, 1.6, 1.2   # M3 x 6 ultra-thin flat-head screws (6 mm head, 1 mm thick)
+SKIN = 1.0          # bezel left above the top of each insert hole
 screws = [(RIM / 2, pad_y0 + 10), (W - RIM / 2, pad_y0 + 10),
           (RIM / 2, pad_y1 - 4), (W - RIM / 2, pad_y1 - 4),
           (CX, RIM / 2), (RIM / 2, (bay_y0 + bay_y1) / 2)]
@@ -215,15 +219,16 @@ for sx, sy in screws:
     top = world_z(sy)
     blen = min(MAX_BOSS, top - HEAD - MAT - GAP)
     zp_sock = -(blen + GAP)
-    # socket with a matching flare at its mouth
     base -= T(cyl(sx, sy, zp_sock, 1, SOCK_D))
     base -= T(cyl(sx, sy, -BIG, zp_sock + 0.1, 3.4))
     wy = sy * math.cos(TH) - zp_sock * math.sin(TH)
     cb_top = world_z(sy, zp_sock) - MAT
-    base -= cyl(sx, wy, -1, cb_top, 6.4)                   # head counterbore (screw length stays 5 mm)
+    base -= cyl(sx, wy, -1, cb_top, 6.4)                   # head counterbore (screw length stays 6 mm)
     peg = cyl(sx, sy, -blen, 0.01, BOSS_D)
-    # M3 heat-set insert pressed in from the peg's end; stops 0.6 mm under the bezel's top face
-    peg -= cyl(sx, sy, -blen - 1, min(-blen + a.insert_len + 0.5, TB - 0.6), a.insert_hole)
+    # M3 heat-set insert pressed in from the peg's end; stops SKIN under the bezel's top face
+    peg -= cyl(sx, sy, -blen - 1, min(-blen + a.insert_depth, TB - SKIN), a.insert_hole)
+    if a.insert_mouth > 0:
+        peg -= cyl(sx, sy, -blen - 1, -blen + a.insert_mouth_depth, a.insert_mouth)
     bosses += peg
 
 # ---------------------------------------------------------------- bezel -----

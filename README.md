@@ -88,14 +88,14 @@ CircuitPython can't answer HID GET_FEATURE requests from Python, which is why th
 
 `enclosure/make_enclosure.py` generates a slim 3D-printable case with [manifold3d](https://github.com/elalish/manifold) (`pip install manifold3d numpy`):
 
-- `enclosure-base.stl`: a wedge-shaped tray, 134 x 117.5 mm, 7.5 mm tall at the front and 14.6 mm at the back (with the bezel). Prints flat with no supports.
-- `enclosure-bezel.stl`: the top frame, with 45° chamfers on its outer and window edges. It clamps the pad's edges and is held by six M3 x 5 mm ultra-thin flat-head screws (6 mm x 1 mm head) from underneath. Its pegs are short (3 mm max), 6.8 mm thick with walls of at least 1.2 mm everywhere (checked with a ray-cast thickness test). Print it face-down.
+- `enclosure-base.stl`: a wedge-shaped tray, 136 x 118.5 mm, 11.5 mm tall at the front and 18.7 mm at the back (with the bezel).
+- `enclosure-bezel.stl`: the top frame, with 45° chamfers on its outer and window edges. It clamps the pad's edges and is held by six M3 x 6 mm ultra-thin flat-head screws (6 mm x 1 mm head) from underneath. Its pegs are 6 mm long and 7.2 mm thick. A ray-cast test checks the walls: 1.2 mm or more everywhere, except the 0.8 mm ring round each insert's mouth counterbore. Print it face-down.
 
-The bezel pegs take M3 x 3 x OD4.2 heat-set inserts (3.8 mm hole, 3.5 mm deep); use `--insert-hole`/`--insert-len` for other inserts. The Pico's holes are M2, so its standoffs take M2 self-tapping screws.
+The bezel pegs have holes for JLC3DP's M3 x 5.8 threaded inserts (their "M3\*5.8\*0.56" option): 3.8 mm wide and 7 mm deep, with a 5.6 x 0.8 mm counterbore at the mouth, so JLC3DP can fit the inserts. For other inserts, use `--insert-hole`, `--insert-depth`, `--insert-mouth` and `--insert-mouth-depth`. The Pico's holes are M2, so its standoffs take M2 self-tapping screws.
 
 The pad sits on a grid of support ribs, so it can't flex. The rear 40 % of the ribs touch the pad. The front ribs sit 0.4 mm lower, which leaves room for the click but stops the pad bending further. The click switch (SW1) is a membrane switch, so it rests on a solid printed pillar with a flat top parallel to the pad (no metal touching it). `--click-gap` raises or lowers it; a layer of tape on the pillar top also works. There are cut-outs under the controller chip and the FFC connector, plus a channel for the ribbon cable into the rear bay. The Pico mounts there on M2 standoffs, and its USB-C connector lines up with a plug-shaped slot in the right wall. Trim the Pico's header pins to 2 mm or less (or remove them) and solder the wires straight to the breakout board.
 
-`enclosure/pcbway-drawing.pdf` (made by `make_drawing.py`) is a 3-sheet drawing for ordering: insert positions and specs for the bezel, hole table for the base, and an exploded assembly view with parts list.
+`enclosure/pcbway-drawing.pdf` (made by `make_drawing.py`) is a 3-sheet drawing for ordering from any print service: insert positions and specs for the bezel, hole table for the base, and an exploded assembly view with parts list.
 
 The defaults are caliper measurements of a TM-P3623 (115 x 80.22 x 1.66 mm board; 4 mm click switch 0.42 mm proud, centred 57.6 mm from the left and 5.34 mm from the front; ribbon connector 52 mm from the left and 34.22 mm from the back) and a USB-C Pico clone (connector 1.5 mm past the board edge). Adjust them for your parts:
 
