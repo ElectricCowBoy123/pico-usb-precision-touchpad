@@ -206,7 +206,7 @@ Bezel thickness {TB:.1f} mm; overall {W:.1f} x {D:.1f} mm."""
            ["1", "enclosure-base.stl (printed)", "1", "PCBWay"],
            ["2", "enclosure-bezel.stl (printed)", "1", "PCBWay"],
            ["3", "Heat-set insert M3 x 3 x OD4.2", "6", "PCBWay installs"],
-           ["4", "Screw M3 x 4 ultra-thin flat head", "6", "customer"],
+           ["4", "Screw M3 x 5 ultra-thin flat head", "6", "customer"],
            ["5", "Pico + touchpad + M2 x 4 self-tap (x4)", "-", "customer"]]
     tb = tx.table(cellText=bom, loc="upper center", cellLoc="left", colWidths=[.06, .55, .1, .29])
     tb.auto_set_font_size(False); tb.set_fontsize(7.5); tb.scale(1, 1.4)
@@ -222,7 +222,7 @@ CUSTOMER ASSEMBLY (for reference)
    through the slot to the breakout board.
 3. Place the bezel (2) on top: pegs into the
    sockets in the base.
-4. Turn over; fit 6 x M3 x 4 screws (4) from the
+4. Turn over; fit 6 x M3 x 5 screws (4) from the
    bottom through C1-C6 into the inserts.
    Snug only - do not over-tighten.""", fontsize=8, va="top", family="monospace")
     pdf.savefig(fig); plt.close(fig)
