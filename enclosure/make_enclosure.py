@@ -1,139 +1,252 @@
 #!/usr/bin/env python3
-"""Enclosure for the Synaptics TM-P3623 touchpad + Raspberry Pi Pico (USB-C).
+"""Slim wedge enclosure for the Synaptics TM-P3623 touchpad + Raspberry Pi Pico.
 
-Run:  ~/.venvs/encl/bin/python make_enclosure.py [--pad-w 105 --pad-d 73 --pad-t 3.0 --switch-h 1.0]
-Writes enclosure-base.stl and enclosure-lid.stl next to this script.
+    pip install manifold3d numpy
+    python3 make_enclosure.py [--pad-w 113.5 --pad-d 78.5 --pad-t 1.8 --angle 3.5]
 
-Layout (X = width, Y = front->back, Z = up). All sizes in mm.
-  front: pad pocket, pad top sits flush with the rim, hinged-free at the front
-         edge so the switch under the front-centre can click against a pillar.
-  back : electronics bay (Pico on M2 standoffs, space for the FPC breakout),
-         closed by a drop-in lid. Cable slot through the divider wall.
+Writes two parts next to this script:
+  enclosure-base.stl   wedge-shaped tray, prints flat on its bottom, no supports
+  enclosure-bezel.stl  top frame, exported face-down (prints flat on its top face)
+
+Design
+  * Wedge (Magic-Trackpad style): ~8 mm at the front, rising at --angle degrees.
+  * The pad sits on a grid of support ribs under its whole area, so it can't flex.
+    The rear 40 % of the ribs touch the pad; the front 60 % sit --travel mm lower,
+    which leaves room for the click (the pad pivots at its clamped rear edge,
+    like in a laptop) but stops it bending any further.
+  * The click switch (SW1, front-centre underneath) lands on an M3 screw driven
+    up through the floor: turn it from below to set how the click feels.
+  * Cut-outs under the pad for the controller chip, the FFC connector, and an FFC
+    channel through the divider into the rear bay.
+  * Rear bay holds the Pico (M2 standoffs) and the FPC breakout board. The USB-C
+    port is a plug-shaped slot in the right wall, centred on the Pico's connector;
+    the wall is thinned to 1 mm there so the plug seats fully. The Pico's header pins must be trimmed to <= 2 mm or removed.
+  * The bezel clamps the pad edges (lip overlap --lip mm) and is held by four
+    six M2 x 5 mm screws from underneath (heads sit flush in counterbores; small
+    stick-on rubber feet go over them).
+
+Default pad size comes from the pad's own HID descriptor (physical extents
+112.4 x 77.4 mm sensing area); measure your board and pass --pad-w/--pad-d/--pad-t
+if it differs.
 """
-import argparse, os
+import argparse, math, os
 import numpy as np
-from manifold3d import Manifold
+from manifold3d import Manifold, CrossSection, JoinType
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--pad-w", type=float, default=105.0)   # touchpad width  (measure it!)
-ap.add_argument("--pad-d", type=float, default=73.0)    # touchpad depth  (measure it!)
-ap.add_argument("--pad-t", type=float, default=3.0)     # touchpad thickness at the edge ledges
-ap.add_argument("--switch-h", type=float, default=1.0)  # how far the click switch sticks out below the pad
-ap.add_argument("--bay-d", type=float, default=44.0)    # inner depth of electronics bay
-ap.add_argument("--height", type=float, default=24.0)   # overall height
+ap.add_argument("--pad-w", type=float, default=113.5)   # pad PCB width
+ap.add_argument("--pad-d", type=float, default=78.5)    # pad PCB depth (front-to-back)
+ap.add_argument("--pad-t", type=float, default=1.8)     # pad thickness at its edges (top surface to PCB underside)
+ap.add_argument("--angle", type=float, default=3.5)     # wedge tilt, degrees
+ap.add_argument("--travel", type=float, default=0.4)    # click travel allowed above the front ribs
+ap.add_argument("--usb-overhang", type=float, default=2.0)  # how far the Pico's USB-C sticks out past its board edge
+ap.add_argument("--lip", type=float, default=1.8)       # how far the bezel overlaps the pad edge
 a = ap.parse_args()
 
-CL = 0.6            # clearance around the pad / parts
-WALL = 2.6
-FLOOR = 2.4
-DIV = 3.0           # divider wall between pad pocket and bay
-H = a.height
-LEDGE = 3.0         # width of the ledge the pad rests on
-PAD_W, PAD_D = a.pad_w + CL, a.pad_d + CL
-PAD_Z = H - a.pad_t             # top of the ledges: pad top ends flush with the rim
-BAY_D = a.bay_d
-INNER_W = PAD_W
-OUT_W = INNER_W + 2 * WALL
-OUT_D = WALL + PAD_D + DIV + BAY_D + WALL
-LID_REBATE = 2.0                # lid sits this deep below the rim
+CL = 0.5            # clearance per side around the pad
+RIM = 6.5           # side/front border (bezel bosses live in here)
+RWALL = 1.6         # right wall beside the bay (thinned to PORT_WALL at the USB-C port)
+PORT_WALL = 1.0
+DIV = 2.0           # divider between pad pocket and bay
+BAY_D = 23.0        # bay inner depth (Pico is 21 wide)
+REAR = 2.5          # rear wall
+FLOOR = 1.6
+UNDER = 2.8         # clearance under the pad PCB at the front edge (components, FFC)
+TB = 1.8            # bezel thickness
+CORNER_R = 7.0
+TH = math.radians(a.angle)
+
+PW, PD = a.pad_w + 2 * CL, a.pad_d + 2 * CL
+W = PW + 2 * RIM
+D = RIM + PD + DIV + BAY_D + REAR
+ZF = FLOOR + UNDER + a.pad_t        # world height of the pad-top plane at the front edge
+
+# "P frame": x across, y front->back, z = 0 is the pad-top plane (= bezel underside).
+pad_x0, pad_y0 = RIM, RIM
+pad_x1, pad_y1 = RIM + PW, RIM + PD
+bay_y0, bay_y1 = pad_y1 + DIV, pad_y1 + DIV + BAY_D
+CX = W / 2
+BIG = 200.0
+
+
+def T(m):
+    """P frame -> world (tilt rear-up, lift to ZF)."""
+    return m.rotate((math.degrees(TH), 0, 0)).translate((0, 0, ZF))
 
 
 def box(x0, y0, z0, x1, y1, z1):
     return Manifold.cube((x1 - x0, y1 - y0, z1 - z0)).translate((x0, y0, z0))
 
 
-def cyl(x, y, z0, z1, d, seg=48):
+def rrect(x0, y0, x1, y1, r):
+    r = min(r, (x1 - x0) / 2 - 0.01, (y1 - y0) / 2 - 0.01)
+    return CrossSection.square((x1 - x0 - 2 * r, y1 - y0 - 2 * r)).translate((x0 + r, y0 + r)).offset(r, JoinType.Round, circular_segments=48)
+
+
+def slab(cs, z0, z1):
+    return Manifold.extrude(cs, z1 - z0).translate((0, 0, z0))
+
+
+def cyl(x, y, z0, z1, d, seg=40):
     return Manifold.cylinder(z1 - z0, d / 2, d / 2, seg).translate((x, y, z0))
 
 
-# --- coordinates -------------------------------------------------------------
-ix0, ix1 = WALL, WALL + INNER_W                 # inner X range
-pad_y0 = WALL                                    # front of pad pocket
-pad_y1 = WALL + PAD_D
-div_y1 = pad_y1 + DIV
-bay_y0, bay_y1 = div_y1, div_y1 + BAY_D
-cx = OUT_W / 2
+def world_z(yp, zp=0.0):
+    return ZF + yp * math.sin(TH) + zp * math.cos(TH)
 
-body = box(0, 0, 0, OUT_W, OUT_D, H)
 
-# pad pocket (open top, full depth down to the floor so the FPC / switch have room)
-body -= box(ix0, pad_y0, FLOOR, ix1, pad_y1, H + 1)
-# electronics bay
-body -= box(ix0, bay_y0, FLOOR, ix1, bay_y1, H + 1)
+# ---------------------------------------------------------------- base ------
+# outer wedge: hull of the flat bottom outline and the tilted top outline
+Dw = D * math.cos(TH)
+bottom = Manifold.batch_hull([
+    slab(rrect(0.8, 0.8, W - 0.8, Dw - 0.8, CORNER_R - 0.8), 0, 0.01),
+    slab(rrect(0, 0, W, Dw, CORNER_R), 0.8, 0.81),
+])
+top = T(slab(rrect(0, 0, W, D, CORNER_R), -0.01, 0))
+base = Manifold.batch_hull([bottom, top])
 
-# ledges the pad rests on: along the rear edge (on top of the divider) and the rear
-# 28 mm of each side. The front stays free so the pad can tilt for the click.
-ledge_len = 28.0
-# divider is the rear ledge; trim it down to PAD_Z
-body -= box(ix0, pad_y1, PAD_Z, ix1, div_y1, H + 1)
-# side ledges (solid blocks from the floor so they print without support)
-for sx0, sx1 in ((ix0, ix0 + LEDGE), (ix1 - LEDGE, ix1)):
-    body += box(sx0, pad_y1 - ledge_len, FLOOR - 0.01, sx1, pad_y1 + 0.01, PAD_Z)
+above_floor = box(-BIG, -BIG, FLOOR, BIG, BIG, BIG)
 
-# switch pillar under the front-centre of the pad (SW1 on the pad's underside)
-sw_y = pad_y0 + 8.0
-body += cyl(cx, sw_y, FLOOR - 0.01, PAD_Z - a.switch_h, 9.0)
+# pad pocket + bay, walls perpendicular to the pad plane, floors flat on the desk
+pocket = T(slab(rrect(pad_x0, pad_y0, pad_x1, pad_y1, 2.0), -BIG, 1))
+bay = T(slab(rrect(pad_x0, bay_y0, W - RWALL, bay_y1, 3.0), -BIG, 1))
+base -= (pocket + bay) ^ above_floor
 
-# finger notch in the front wall for lifting the pad out
-body -= box(cx - 9, 0 - 1, PAD_Z - 0.0, cx + 9, pad_y0 + 1, H + 1)
+# support ribs under the pad
+RIB, PITCH = 1.2, 9.0
+ribs = []
+nx = int(PW // PITCH)
+xs = [pad_x0 + (PW - (nx - 1) * PITCH) / 2 + i * PITCH for i in range(nx)]
+ny = int(PD // PITCH)
+ys = [pad_y0 + (PD - (ny - 1) * PITCH) / 2 + j * PITCH for j in range(ny)]
+grid = Manifold()
+for x in xs:
+    grid += box(x - RIB / 2, pad_y0, -BIG, x + RIB / 2, pad_y1, 0)
+for y in ys:
+    grid += box(pad_x0, y - RIB / 2, -BIG, pad_x1, y + RIB / 2, 0)
+# 2 mm ledge all round the pocket edge (under the area the bezel clamps)
+grid += box(pad_x0, pad_y0, -BIG, pad_x1, pad_y1, 0) - box(pad_x0 + 2, pad_y0 + 2, -BIG - 1, pad_x1 - 2, pad_y1 - 2, 1)
 
-# cable slot through the divider (FPC comes out of the pad centre-top, underneath)
-body -= box(cx - 9, pad_y1 - 0.5, FLOOR + 2.0, cx + 9, div_y1 + 0.5, PAD_Z - 1.0)
 
-# lid rebate around the bay (lid sits flush-ish with the rim)
-body -= box(ix0 - 1.2, bay_y0 - 1.0, H - LID_REBATE, ix1 + 1.2, bay_y1 + 1.2, H + 1)
+def fx(f):   # fraction of pad width -> x
+    return pad_x0 + CL + f * a.pad_w
 
-# Pico on 4 standoffs, USB-C end towards the right wall.
-# Pico: 51 x 21 mm, mounting holes 47 x 11.4 mm, 4.0 mm in from the short edges.
-PICO_L, PICO_W = 51.0, 21.0
-pico_x1 = ix1 - 2.0                              # board end 2 mm from the right wall
+
+def fy_top(f):  # fraction measured from the pad's rear (connector) edge -> y
+    return pad_y1 - CL - f * a.pad_d
+
+
+# keep-outs: controller chip + FFC connector zone, FFC channel to the rear, click switch
+keep = box(fx(0.25), fy_top(0.58), -BIG, fx(0.75), fy_top(0.20), 1)
+keep += box(fx(0.38), fy_top(0.58), -BIG, fx(0.62), pad_y1 + 1, 1)
+sw_x, sw_y = fx(0.5), fy_top(0.92)
+keep += Manifold.cylinder(2 * BIG, 7.0, 7.0, 48).translate((sw_x, sw_y, -BIG))
+grid -= keep
+
+hinge_y = pad_y0 + 0.6 * PD
+rear_zone = box(-BIG, hinge_y, -BIG, BIG, BIG, -a.pad_t)
+front_zone = box(-BIG, -BIG, -BIG, BIG, hinge_y, -a.pad_t - a.travel)
+base += T(grid ^ (rear_zone + front_zone)) ^ box(-BIG, -BIG, 0, BIG, BIG, BIG)
+
+# click-adjust pillar under SW1 with a vertical M3 hole (screw driven up from below)
+sw_wx, sw_wy = sw_x, sw_y * math.cos(TH) - (-a.pad_t) * math.sin(TH)
+pillar_top = world_z(sw_y, -a.pad_t) - 1.5
+base += cyl(sw_wx, sw_wy, 0, pillar_top, 8.0)
+base -= cyl(sw_wx, sw_wy, -1, pillar_top + 1, 2.8)
+
+# FFC slot through the divider (below the pad plane)
+base -= T(box(fx(0.36), pad_y1 - 1, -BIG, fx(0.64), bay_y0 + 1, -a.pad_t - 0.6)) ^ above_floor
+
+# Pico: 51 x 21 mm, M2 holes 47 x 11.4 mm apart (2.0 mm in from the short edges),
+# USB-C end towards the right wall
+PICO_L, PICO_W, SO_H = 51.0, 21.0, 2.5
+bay_wy0 = bay_y0 * math.cos(TH)
+bay_wy1 = bay_y1 * math.cos(TH)
+pico_yc = (bay_wy0 + bay_wy1) / 2
+port_inner = W - PORT_WALL                       # inside face of the wall at the port
+pico_x1 = port_inner - 0.2 - a.usb_overhang      # board end: connector mouth 0.2 mm off the wall
 pico_x0 = pico_x1 - PICO_L
-pico_yc = (bay_y0 + bay_y1) / 2
-SO_H = 4.0
-for hx in (pico_x0 + 4.8, pico_x1 - 4.8):
+for hx in (pico_x0 + 2.0, pico_x1 - 2.0):
     for hy in (pico_yc - 5.7, pico_yc + 5.7):
-        so = cyl(hx, hy, FLOOR - 0.01, FLOOR + SO_H, 5.0) - cyl(hx, hy, FLOOR + 0.8, FLOOR + SO_H + 1, 1.7)
-        body += so
-
-# USB-C opening in the right wall (cable plug + overmould ~ 14 x 9)
-usb_z = FLOOR + SO_H + 1.6 + 1.7
-body -= box(ix1 - 1, pico_yc - 7.5, usb_z - 4.5, OUT_W + 1, pico_yc + 7.5, usb_z + 4.5)
-
-# 4 shallow recesses underneath for self-adhesive rubber feet (8 mm round)
-for fx in (10, OUT_W - 10):
-    for fy in (10, OUT_D - 10):
-        body -= cyl(fx, fy, -0.01, 0.8, 8.2)
-
-# --- lid --------------------------------------------------------------------
-lid_x0, lid_x1 = ix0 - 1.2 + 0.25, ix1 + 1.2 - 0.25
-lid_y0, lid_y1 = bay_y0 - 1.0 + 0.25, bay_y1 + 1.2 - 0.25
-lid = box(lid_x0, lid_y0, 0, lid_x1, lid_y1, LID_REBATE - 0.1)
-# thumb notch to lift it
-lid -= cyl(cx, lid_y1 - 6, -0.01, LID_REBATE, 12.0)
-# a few vent slots
-for i in range(-3, 4):
-    lid -= box(cx - 20 + i * 6, lid_y0 + 8, -0.01, cx - 20 + i * 6 + 2, lid_y1 - 14, LID_REBATE)
+        base += cyl(hx, hy, 0, FLOOR + SO_H, 4.6)
+        base -= cyl(hx, hy, FLOOR - 0.6, FLOOR + SO_H + 1, 1.7)
+# USB-C receptacle: 8.94 x 3.26 mm, centred on the board, mid-height 1.6 mm above the board top
+usb_z = FLOOR + SO_H + 1.0 + 1.6
+# thin the wall to PORT_WALL just around the port so the plug seats fully
+base -= box(W - RWALL - 0.5, pico_yc - 7.0, usb_z - 4.0, port_inner, pico_yc + 7.0, usb_z + 4.0)
 
 
-def save(m, path):
+def stadium(w, h):
+    return CrossSection.square((w - h, h)).translate((-(w - h) / 2, -h / 2)).offset(0, JoinType.Round) + \
+        CrossSection.circle(h / 2, 32).translate((-(w - h) / 2, 0)) + CrossSection.circle(h / 2, 32).translate(((w - h) / 2, 0))
+
+
+# plug-shaped opening (9.4 x 3.8) with a 0.5 mm lead-in chamfer on the outside
+port = Manifold.batch_hull([Manifold.extrude(stadium(9.4, 3.8), 0.01).translate((0, 0, -1)),
+                            Manifold.extrude(stadium(9.4, 3.8), 0.01).translate((0, 0, PORT_WALL - 0.5)),
+                            Manifold.extrude(stadium(10.4, 4.8), 0.01).translate((0, 0, PORT_WALL + 0.01))])
+# extruded along +z: turn so +z points out of the right wall (+x), long side along y
+base -= port.rotate((0, 0, 90)).rotate((0, 90, 0)).translate((port_inner, pico_yc, usb_z))
+
+# bezel screws (M2): along both side walls + front centre (P frame coords)
+BOSS_D, SOCK_D = 4.4, 4.9
+SOCK_BOTTOM = 3.4          # world z where the bezel boss stops
+screws = [(RIM / 2, pad_y0 + 10), (W - RIM / 2, pad_y0 + 10),
+          (RIM / 2, pad_y1 - 4), (W - RIM / 2, pad_y1 - 4),
+          (CX, RIM / 2), (RIM / 2, (bay_y0 + bay_y1) / 2)]
+bosses = Manifold()
+for sx, sy in screws:
+    zp_sock = (SOCK_BOTTOM - world_z(sy)) / math.cos(TH)
+    base -= T(cyl(sx, sy, zp_sock, 1, SOCK_D))
+    base -= T(cyl(sx, sy, -BIG, zp_sock + 0.1, 2.3))
+    wy = sy * math.cos(TH) - zp_sock * math.sin(TH)
+    base -= cyl(sx, wy, -1, 1.8, 4.3)                       # head counterbore
+    boss = cyl(sx, sy, zp_sock + 0.4, 0.01, BOSS_D) - cyl(sx, sy, zp_sock, TB - 0.6, 1.6)
+    bosses += boss
+
+# ---------------------------------------------------------------- bezel -----
+bezel = Manifold.batch_hull([
+    slab(rrect(0, 0, W, D, CORNER_R), 0, TB - 0.8),
+    slab(rrect(0.8, 0.8, W - 0.8, D - 0.8, CORNER_R - 0.8), TB - 0.01, TB),
+])
+L = a.lip
+win_lo = rrect(pad_x0 + CL + L, pad_y0 + CL + L, pad_x1 - CL - L, pad_y1 - CL - L, 4.0)
+win_hi = rrect(pad_x0 + CL + L - 1.2, pad_y0 + CL + L - 1.2, pad_x1 - CL - L + 1.2, pad_y1 - CL - L + 1.2, 5.2)
+window = Manifold.batch_hull([slab(win_lo, -1, 0.6), slab(win_hi, TB, TB + 1)])
+bezel -= window
+bezel += bosses
+bezel_assembled = T(bezel)
+
+
+def save(m, path, flip=False):
+    if flip:
+        m = m.rotate((180, 0, 0))
+        bb = m.bounding_box()
+        m = m.translate((0, -bb[1], -bb[2]))
     mesh = m.to_mesh()
     v = np.asarray(mesh.vert_properties)[:, :3].astype(np.float32)
     t = np.asarray(mesh.tri_verts)
     tri = v[t]
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     ln = np.linalg.norm(n, axis=1, keepdims=True)
-    n = np.where(ln > 0, n / np.where(ln > 0, ln, 1), 0).astype(np.float32)
+    n = (n / np.where(ln > 0, ln, 1)).astype(np.float32)
     dt = np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
     out = np.zeros(len(t), dtype=dt)
     out["n"], out["v"] = n, tri
     with open(path, "wb") as f:
-        f.write(b"touchpad enclosure".ljust(80, b" "))
+        f.write(b"pico-usb-precision-touchpad enclosure".ljust(80, b" "))
         f.write(np.uint32(len(t)).tobytes())
         f.write(out.tobytes())
     mn, mx = v.min(0), v.max(0)
-    print(f"{os.path.basename(path)}: {len(t)} triangles, {mx[0]-mn[0]:.1f} x {mx[1]-mn[1]:.1f} x {mx[2]-mn[2]:.1f} mm, volume {m.volume():.0f} mm3, genus {m.genus()}")
+    print(f"{os.path.basename(path)}: {mx[0]-mn[0]:.1f} x {mx[1]-mn[1]:.1f} x {mx[2]-mn[2]:.1f} mm, "
+          f"{m.volume()/1000:.1f} cm3, {len(t)} triangles, genus {m.genus()}")
 
 
-here = os.path.dirname(os.path.abspath(__file__))
-save(body, os.path.join(here, "enclosure-base.stl"))
-save(lid, os.path.join(here, "enclosure-lid.stl"))
+if __name__ == "__main__":
+    here = os.path.dirname(os.path.abspath(__file__))
+    save(base, os.path.join(here, "enclosure-base.stl"))
+    save(bezel, os.path.join(here, "enclosure-bezel.stl"), flip=True)
+    print(f"front {world_z(0) + TB:.1f} mm tall, rear {world_z(D) + TB:.1f} mm; "
+          f"overlap base/bezel = {(base ^ bezel_assembled).volume():.2f} mm3 (should be ~0)")
+    if os.environ.get("ENCL_ASSEMBLY"):
+        save(base + bezel_assembled, os.environ["ENCL_ASSEMBLY"])
