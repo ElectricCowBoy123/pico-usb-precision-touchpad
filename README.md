@@ -95,6 +95,8 @@ The bezel pegs take M3 x 3 x OD4.2 heat-set inserts (3.8 mm hole, 3.5 mm deep); 
 
 The pad sits on a grid of support ribs, so it can't flex. The rear 40 % of the ribs touch the pad. The front ribs sit 0.4 mm lower, which leaves room for the click but stops the pad bending further. The click switch (SW1) is a membrane switch, so it rests on a solid printed pillar with a flat top parallel to the pad (no metal touching it). `--click-gap` raises or lowers it; a layer of tape on the pillar top also works. There are cut-outs under the controller chip and the FFC connector, plus a channel for the ribbon cable into the rear bay. The Pico mounts there on M2 standoffs, and its USB-C connector lines up with a plug-shaped slot in the right wall. Trim the Pico's header pins to 2 mm or less (or remove them) and solder the wires straight to the breakout board.
 
+`enclosure/pcbway-drawing.pdf` (made by `make_drawing.py`) is a 3-sheet drawing for ordering: insert positions and specs for the bezel, hole table for the base, and an exploded assembly view with parts list.
+
 The defaults are caliper measurements of a TM-P3623 (115 x 80.22 x 1.66 mm board; 4 mm click switch 0.42 mm proud, centred 57.6 mm from the left and 5.34 mm from the front; ribbon connector 52 mm from the left and 34.22 mm from the back) and a USB-C Pico clone (connector 1.5 mm past the board edge). Adjust them for your parts:
 
 ```bash
