@@ -36,22 +36,26 @@ from manifold3d import Manifold, CrossSection, JoinType
 ap = argparse.ArgumentParser()
 ap.add_argument("--pad-w", type=float, default=115.0)   # pad PCB width (measured)
 ap.add_argument("--pad-d", type=float, default=80.22)   # pad PCB depth front-to-back (measured)
-ap.add_argument("--pad-t", type=float, default=1.28)    # pad thickness, top surface to PCB underside (measured)
+ap.add_argument("--pad-t", type=float, default=1.66)    # pad thickness, top surface to PCB underside (measured)
 ap.add_argument("--angle", type=float, default=3.5)     # wedge tilt, degrees
 ap.add_argument("--travel", type=float, default=0.4)    # click travel allowed above the front ribs
+ap.add_argument("--sw-x", type=float, default=57.6)    # SW1 centre from the pad's left edge (face up)
+ap.add_argument("--sw-y", type=float, default=5.34)    # SW1 centre from the pad's front edge
+ap.add_argument("--conn-x", type=float, default=52.0)  # ribbon connector from the pad's left edge
+ap.add_argument("--conn-y", type=float, default=34.22) # ribbon connector from the pad's back edge
 ap.add_argument("--usb-overhang", type=float, default=1.5)  # how far the Pico's USB-C sticks out past its board edge
 ap.add_argument("--lip", type=float, default=1.8)       # how far the bezel overlaps the pad edge
 a = ap.parse_args()
 
 CL = 0.5            # clearance per side around the pad
-RIM = 6.5           # side/front border (bezel bosses live in here)
-RWALL = 1.6         # right wall beside the bay (thinned to PORT_WALL at the USB-C port)
-PORT_WALL = 1.0
+RIM = 8.0           # side/front border (bezel bosses live in here)
+RWALL = 2.2         # right wall beside the bay (thinned to PORT_WALL at the USB-C port)
+PORT_WALL = 1.2
 DIV = 2.0           # divider between pad pocket and bay
 BAY_D = 23.0        # bay inner depth (Pico is 21 wide)
 REAR = 2.5          # rear wall
 FLOOR = 1.6
-UNDER = 2.0         # space under the pad PCB at the front (tallest underside part is 1.0 mm, SW1 0.8 mm)
+UNDER = 2.0         # space under the pad PCB at the front (tallest underside part 0.62 mm, SW1 0.42 mm)
 TB = 2.2            # bezel thickness
 CH_TOP = 1.4        # 45-degree chamfer on the bezel's top edges (outside and window)
 CH_BOT = 0.4        # small chamfer on the bottom edges (shadow line where bezel meets base)
@@ -115,7 +119,7 @@ bay = T(slab(rrect(pad_x0, bay_y0, W - RWALL, bay_y1, 3.0), -BIG, 1))
 base -= (pocket + bay) ^ above_floor
 
 # support ribs under the pad
-RIB, PITCH = 1.2, 9.0
+RIB, PITCH = 1.6, 10.0   # 4 perimeters wide with a 0.4 mm nozzle
 ribs = []
 nx = int(PW // PITCH)
 xs = [pad_x0 + (PW - (nx - 1) * PITCH) / 2 + i * PITCH for i in range(nx)]
@@ -130,19 +134,20 @@ for y in ys:
 grid += box(pad_x0, pad_y0, -BIG, pad_x1, pad_y1, 0) - box(pad_x0 + 2, pad_y0 + 2, -BIG - 1, pad_x1 - 2, pad_y1 - 2, 1)
 
 
-def fx(f):   # fraction of pad width -> x
-    return pad_x0 + CL + f * a.pad_w
+def px(mm):      # mm from the pad's left edge -> x
+    return pad_x0 + CL + mm
 
 
-def fy_top(f):  # fraction measured from the pad's rear (connector) edge -> y
-    return pad_y1 - CL - f * a.pad_d
+def py_back(mm):  # mm from the pad's back edge -> y
+    return pad_y1 - CL - mm
 
 
-# keep-outs: controller chip + FFC connector zone, FFC channel to the rear, click switch
-keep = box(fx(0.25), fy_top(0.58), -BIG, fx(0.75), fy_top(0.20), 1)
-keep += box(fx(0.38), fy_top(0.58), -BIG, fx(0.62), pad_y1 + 1, 1)
-sw_x, sw_y = pad_x0 + CL + 57.6, fy_top(0.92)   # SW1 centre measured 57.6 mm from the left edge
-keep += Manifold.cylinder(2 * BIG, 7.0, 7.0, 48).translate((sw_x, sw_y, -BIG))
+# keep-outs: controller chip + ribbon connector zone (generous: the chip's exact spot wasn't
+# measured), ribbon channel from the connector to the back, and a ring round the 4 mm click switch
+keep = box(px(a.conn_x - 30), py_back(a.conn_y + 14), -BIG, px(a.conn_x + 32), py_back(14), 1)
+keep += box(px(a.conn_x - 7), py_back(a.conn_y + 4), -BIG, px(a.conn_x + 7), pad_y1 + 1, 1)
+sw_x, sw_y = px(a.sw_x), pad_y0 + CL + a.sw_y
+keep += Manifold.cylinder(2 * BIG, 4.5, 4.5, 48).translate((sw_x, sw_y, -BIG))
 grid -= keep
 
 hinge_y = pad_y0 + 0.6 * PD
@@ -157,7 +162,7 @@ base += cyl(sw_wx, sw_wy, 0, pillar_top, 8.0)
 base -= cyl(sw_wx, sw_wy, -1, pillar_top + 1, 2.8)
 
 # FFC slot through the divider (below the pad plane)
-base -= T(box(fx(0.36), pad_y1 - 1, -BIG, fx(0.64), bay_y0 + 1, -a.pad_t - 0.6)) ^ above_floor
+base -= T(box(px(a.conn_x - 7), pad_y1 - 1, -BIG, px(a.conn_x + 7), bay_y0 + 1, -a.pad_t - 0.6)) ^ above_floor
 
 # Pico: 51 x 21 mm, M2 holes 47 x 11.4 mm apart (2.0 mm in from the short edges),
 # USB-C end towards the right wall
@@ -170,7 +175,8 @@ pico_x1 = port_inner - 0.2 - a.usb_overhang      # board end: connector mouth 0.
 pico_x0 = pico_x1 - PICO_L
 for hx in (pico_x0 + 2.0, pico_x1 - 2.0):
     for hy in (pico_yc - 5.7, pico_yc + 5.7):
-        base += cyl(hx, hy, 0, FLOOR + SO_H, 4.6)
+        base += cyl(hx, hy, 0, FLOOR + SO_H, 5.5)
+        base += Manifold.cylinder(1.2, 4.0, 2.75, 40).translate((hx, hy, FLOOR - 0.01))   # root fillet
         base -= cyl(hx, hy, FLOOR - 0.6, FLOOR + SO_H + 1, 1.7)
 # USB-C receptacle: 8.94 x 3.26 mm, centred on the board, mid-height 1.6 mm above the board top
 usb_z = FLOOR + SO_H + 1.0 + 3.18 / 2          # USB-C receptacle 9.10 x 3.18 mm on top of the board
@@ -190,21 +196,30 @@ port = Manifold.batch_hull([Manifold.extrude(stadium(9.4, 3.8), 0.01).translate(
 # extruded along +z: turn so +z points out of the right wall (+x), long side along y
 base -= port.rotate((0, 0, 90)).rotate((0, 90, 0)).translate((port_inner, pico_yc, usb_z))
 
-# bezel screws (M2): along both side walls + front centre (P frame coords)
-BOSS_D, SOCK_D = 4.4, 4.9
-SOCK_BOTTOM = 3.4          # world z where the bezel boss stops
+# bezel screws (M2 x 5): along both side walls + front centre (P frame coords).
+# The bezel's pegs are kept short (<= 3 mm), fat (5.4 mm) and flared at the root so they
+# can't snap off along the print layers; the screw reaches up through the base instead.
+BOSS_D, SOCK_D, FLARE = 5.4, 5.8, 0.8
+MAX_BOSS, GAP, MAT, HEAD = 3.0, 0.4, 1.2, 1.8
 screws = [(RIM / 2, pad_y0 + 10), (W - RIM / 2, pad_y0 + 10),
           (RIM / 2, pad_y1 - 4), (W - RIM / 2, pad_y1 - 4),
           (CX, RIM / 2), (RIM / 2, (bay_y0 + bay_y1) / 2)]
 bosses = Manifold()
 for sx, sy in screws:
-    zp_sock = (SOCK_BOTTOM - world_z(sy)) / math.cos(TH)
+    top = world_z(sy)
+    blen = min(MAX_BOSS, top - HEAD - MAT - GAP)
+    zp_sock = -(blen + GAP)
+    # socket with a matching flare at its mouth
     base -= T(cyl(sx, sy, zp_sock, 1, SOCK_D))
+    base -= T(Manifold.cylinder(FLARE + 0.01, SOCK_D / 2, SOCK_D / 2 + FLARE, 40).translate((sx, sy, -FLARE)))
     base -= T(cyl(sx, sy, -BIG, zp_sock + 0.1, 2.3))
     wy = sy * math.cos(TH) - zp_sock * math.sin(TH)
-    base -= cyl(sx, wy, -1, 1.8, 4.3)                       # head counterbore
-    boss = cyl(sx, sy, zp_sock + 0.4, 0.01, BOSS_D) - cyl(sx, sy, zp_sock, TB - 0.6, 1.6)
-    bosses += boss
+    cb_top = world_z(sy, zp_sock) - MAT
+    base -= cyl(sx, wy, -1, cb_top, 4.3)                   # head counterbore (screw length stays 5 mm)
+    peg = cyl(sx, sy, -blen, 0.01, BOSS_D)
+    peg += Manifold.cylinder(FLARE, BOSS_D / 2, BOSS_D / 2 + FLARE, 40).translate((sx, sy, -FLARE + 0.01))
+    peg -= cyl(sx, sy, -blen - 1, TB - 0.6, 1.6)
+    bosses += peg
 
 # ---------------------------------------------------------------- bezel -----
 def ring(i, r=CORNER_R):

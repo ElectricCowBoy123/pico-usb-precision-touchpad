@@ -88,15 +88,15 @@ CircuitPython can't answer HID GET_FEATURE requests from Python, which is why th
 
 `enclosure/make_enclosure.py` generates a slim 3D-printable case with [manifold3d](https://github.com/elalish/manifold) (`pip install manifold3d numpy`):
 
-- `enclosure-base.stl`: a wedge-shaped tray, 129 x 115 mm, 7.1 mm tall at the front and 14.1 mm at the back (with the bezel). Prints flat with no supports.
-- `enclosure-bezel.stl`: the top frame, with 45° chamfers on its outer and window edges. It clamps the pad's edges and is held by six M2 x 5 mm screws from underneath. Print it face-down.
+- `enclosure-base.stl`: a wedge-shaped tray, 132 x 116.5 mm, 7.5 mm tall at the front and 14.6 mm at the back (with the bezel). Prints flat with no supports.
+- `enclosure-bezel.stl`: the top frame, with 45° chamfers on its outer and window edges. It clamps the pad's edges and is held by six M2 x 5 mm screws from underneath. Its pegs are short (3 mm max), 5.4 mm thick and flared at the root so they don't snap along the print layers. Print it face-down.
 
 The pad sits on a grid of support ribs, so it can't flex. The rear 40 % of the ribs touch the pad. The front ribs sit 0.4 mm lower, which leaves room for the click but stops the pad bending further. The click switch (SW1) presses on an M3 screw driven up through the floor; turn it from below to set the click. There are cut-outs under the controller chip and the FFC connector, plus a channel for the ribbon cable into the rear bay. The Pico mounts there on M2 standoffs, and its USB-C connector lines up with a plug-shaped slot in the right wall. Trim the Pico's header pins to 2 mm or less (or remove them) and solder the wires straight to the breakout board.
 
-The defaults are caliper measurements of a TM-P3623 (115 x 80.22 x 1.28 mm board, SW1 sticking out 0.8 mm) and a USB-C Pico clone (connector 1.5 mm past the board edge). Adjust them for your parts:
+The defaults are caliper measurements of a TM-P3623 (115 x 80.22 x 1.66 mm board; 4 mm click switch 0.42 mm proud, centred 57.6 mm from the left and 5.34 mm from the front; ribbon connector 52 mm from the left and 34.22 mm from the back) and a USB-C Pico clone (connector 1.5 mm past the board edge). Adjust them for your parts:
 
 ```bash
-python3 enclosure/make_enclosure.py --pad-w 115 --pad-d 80.22 --pad-t 1.28 --usb-overhang 1.5
+python3 enclosure/make_enclosure.py --pad-w 115 --pad-d 80.22 --pad-t 1.66 --sw-x 57.6 --sw-y 5.34 --conn-x 52 --conn-y 34.22 --usb-overhang 1.5
 ```
 
 ## Reference data
