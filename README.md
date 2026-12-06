@@ -89,7 +89,7 @@ CircuitPython can't answer HID GET_FEATURE requests from Python, which is why th
 `enclosure/make_enclosure.py` generates a slim 3D-printable case with [manifold3d](https://github.com/elalish/manifold) (`pip install manifold3d numpy`):
 
 - `enclosure-base.stl`: a wedge-shaped tray, 134 x 117.5 mm, 7.5 mm tall at the front and 14.6 mm at the back (with the bezel). Prints flat with no supports.
-- `enclosure-bezel.stl`: the top frame, with 45° chamfers on its outer and window edges. It clamps the pad's edges and is held by six M3 x 4 mm pan- or button-head screws from underneath. Its pegs are short (3 mm max), 6.8 mm thick and flared at the root so they don't snap along the print layers. Print it face-down.
+- `enclosure-bezel.stl`: the top frame, with 45° chamfers on its outer and window edges. It clamps the pad's edges and is held by six M3 x 4 mm ultra-thin flat-head screws (6 mm x 1 mm head) from underneath. Its pegs are short (3 mm max), 6.8 mm thick and flared at the root so they don't snap along the print layers. Print it face-down.
 
 The bezel pegs take M3 x 3 x OD4.2 heat-set inserts (3.8 mm hole, 3.5 mm deep); use `--insert-hole`/`--insert-len` for other inserts. The Pico's holes are M2, so its standoffs take M2 self-tapping screws.
 

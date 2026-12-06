@@ -205,7 +205,7 @@ base -= port.rotate((0, 0, 90)).rotate((0, 90, 0)).translate((port_inner, pico_y
 # The bezel's pegs are kept short (<= 3 mm), fat (6.8 mm) and flared at the root so they
 # can't snap off along the print layers; the screw reaches up through the base instead.
 BOSS_D, SOCK_D, FLARE = 6.8, 7.2, 0.5
-MAX_BOSS, GAP, MAT, HEAD = 3.0, 0.4, 1.2, 2.2   # M3 x 4 pan/button-head screws
+MAX_BOSS, GAP, MAT, HEAD = 3.0, 0.4, 1.2, 1.2   # M3 x 4 ultra-thin flat-head screws (6 mm head, 1 mm thick)
 screws = [(RIM / 2, pad_y0 + 10), (W - RIM / 2, pad_y0 + 10),
           (RIM / 2, pad_y1 - 4), (W - RIM / 2, pad_y1 - 4),
           (CX, RIM / 2), (RIM / 2, (bay_y0 + bay_y1) / 2)]
