@@ -348,7 +348,7 @@ void loop() {
   // Bring the pad up as soon as it answers (retry every 20 ms). Until its first touch report,
   // re-send the mode commands every second in case it was still booting and dropped them.
   static bool padReady = false;
-  static uint32_t padTries = 0, padReadyAt = 0, firstTouchAt = 0, lastTry = 0;
+  static uint32_t padTries = 0, padReadyAt = 0, firstTouchAt = 0, lastTry = 0, reinits = 0, padLost = 0;
   if (!padReady && millis() - lastTry >= 20) {
     lastTry = millis();
     padTries++;
@@ -360,9 +360,9 @@ void loop() {
     lastStatus = millis();
     // Status for the USB serial console (harmless if nobody is listening)
     Serial.printf("status: host mode %u (%s), reads %lu, touch reports %lu, passed through %lu; "
-                  "pad ready at %lu ms (%lu tries), first touch at %lu ms\n",
+                  "pad ready at %lu ms (%lu tries), first touch at %lu ms, idle re-inits %lu, pad lost %lu\n",
                   hostInputMode, hostInputMode == 3 ? "native touchpad" : "mouse fallback", reads, touches, sent,
-                  padReadyAt, padTries, firstTouchAt);
+                  padReadyAt, padTries, firstTouchAt, reinits, padLost);
   }
 
   if (!gpio_get(PIN_INT)) {
@@ -383,8 +383,12 @@ void loop() {
       digitalWrite(LED_BUILTIN, (p[28] > 0) || (p[29] & 1));
     }
     idleSince = millis();
-  } else if (padReady && millis() - idleSince > (touches ? 20000u : 1000u)) {
-    padInit(false);  // keep the pad awake and in touchpad mode
+  } else if (padReady && millis() - idleSince > (touches ? 2000u : 1000u)) {
+    // Keep the pad awake and in touchpad mode. If its power blipped (loose wire, board moved)
+    // it resets to its default mode and goes silent, so this brings it back within ~2 s.
+    // If it doesn't answer at all, go back to the start-up retry loop (with a full reset).
+    reinits++;
+    if (!padInit(false)) { padReady = false; padLost++; }
     idleSince = millis();
   }
 }
